@@ -490,7 +490,7 @@ public class DropboxDataStore extends AbstractDataStore {
             callback.store(localParams, dataMap);
             crawlerStatsHelper.record(statsKey, StatsAction.FINISHED);
         } catch (final CrawlingAccessException e) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, e);
+            logger.warn("Crawling Access Exception at : {}", path, e);
 
             Throwable target = e;
             if (target instanceof MultipleCrawlingAccessException ex) {
@@ -512,7 +512,7 @@ public class DropboxDataStore extends AbstractDataStore {
             failureUrlService.store(dataConfig, errorName, "", target);
             crawlerStatsHelper.record(statsKey, StatsAction.ACCESS_EXCEPTION);
         } catch (final Throwable t) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, t);
+            logger.warn("Crawling Access Exception at : {}", path, t);
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
             failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
             crawlerStatsHelper.record(statsKey, StatsAction.EXCEPTION);

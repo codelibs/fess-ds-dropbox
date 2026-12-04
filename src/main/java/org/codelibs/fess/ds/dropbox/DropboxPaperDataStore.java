@@ -296,7 +296,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
 
             callback.store(paramMap, dataMap);
         } catch (final CrawlingAccessException e) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, e);
+            logger.warn("Crawling Access Exception at : {}", docId, e);
 
             Throwable target = e;
             if (target instanceof MultipleCrawlingAccessException ex) {
@@ -317,7 +317,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
             failureUrlService.store(dataConfig, errorName, "", target);
         } catch (final Throwable t) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, t);
+            logger.warn("Crawling Access Exception at : {}", docId, t);
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
             failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
         }
@@ -397,7 +397,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
 
             callback.store(paramMap, dataMap);
         } catch (final CrawlingAccessException e) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, e);
+            logger.warn("Crawling Access Exception at : {}", path, e);
 
             Throwable target = e;
             if (target instanceof MultipleCrawlingAccessException ex) {
@@ -418,7 +418,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
             failureUrlService.store(dataConfig, errorName, "", target);
         } catch (final Throwable t) {
-            logger.warn("Crawling Access Exception at : {}", dataMap, t);
+            logger.warn("Crawling Access Exception at : {}", path, t);
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
             failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
         }
