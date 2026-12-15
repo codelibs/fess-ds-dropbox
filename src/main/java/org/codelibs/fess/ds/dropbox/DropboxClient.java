@@ -16,12 +16,10 @@
 package org.codelibs.fess.ds.dropbox;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -307,15 +305,6 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public InputStream getFileInputStream(final FileMetadata file) throws DbxException {
-        try (final ByteArrayOutputStream dfos = new ByteArrayOutputStream()) {
-            basicClient.files().downloadBuilder(file.getPathLower()).download(dfos);
-            dfos.flush();
-            String content = dfos.toString(StandardCharsets.UTF_8);
-            logger.info("Content: " + content);
-        } catch (final IOException e) {
-            throw new CrawlingAccessException("Failed to create an input stream from " + file.getId(), e);
-        }
-
         try (final DeferredFileOutputStream dfos =
                 new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out", SystemUtils.getJavaIoTmpDir())) {
             basicClient.files().downloadBuilder(file.getPathLower()).download(dfos);
