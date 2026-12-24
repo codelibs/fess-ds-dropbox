@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -109,6 +110,8 @@ public class DropboxDataStore extends AbstractDataStore {
     protected static final String EXCLUDE_PATTERN = "exclude_pattern";
     /** Parameter key for default permissions. */
     protected static final String DEFAULT_PERMISSIONS = "default_permissions";
+    /** Parameter key for giving the files of a team folder only to the members of that folder. */
+    protected static final String USE_TEAM_FOLDER_MEMBERS = "use_team_folder_members";
     /** Parameter key for the number of threads. */
     protected static final String NUMBER_OF_THREADS = "number_of_threads";
 
@@ -366,11 +369,12 @@ public class DropboxDataStore extends AbstractDataStore {
         }
         try {
             final String adminId = client.getAdmin(members).getProfile().getTeamMemberId();
+            final boolean useFolderMembers = Boolean.parseBoolean(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, "false"));
             client.getTeamFolders(folder -> {
                 final String teamFolderId = folder.getTeamFolderId();
-                // TODO use group
-                final List<String> roles = members.stream().map(this::getMemberRole).collect(Collectors.toList());
                 try {
+                    final List<String> roles = useFolderMembers ? getTeamFolderRoles(client, adminId, teamFolderId, members)
+                            : members.stream().map(this::getMemberRole).collect(Collectors.toList());
                     client.getTeamFiles(adminId, teamFolderId, "", false, metadata -> {
                         if (metadata instanceof FileMetadata) {
                             executorService.execute(() -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config,
@@ -398,6 +402,30 @@ public class DropboxDataStore extends AbstractDataStore {
             logger.warn("Failed to get team folders.", e);
             failures.add("teamFolders");
         }
+    }
+
+    /**
+     * Gets the roles of the team members who are members of a team folder.
+     *
+     * @param client The Dropbox client.
+     * @param adminId The ID of the administrator.
+     * @param teamFolderId The ID of the team folder.
+     * @param members The list of team members.
+     * @return The roles of those members.
+     * @throws DbxException If the members of the folder could not be listed.
+     */
+    protected List<String> getTeamFolderRoles(final DropboxClient client, final String adminId, final String teamFolderId,
+            final List<TeamMemberInfo> members) throws DbxException {
+        final Set<String> folderMembers = client.getTeamFolderMembers(adminId, teamFolderId);
+        final List<String> roles = members.stream()
+                .filter(member -> folderMembers.contains(member.getProfile().getTeamMemberId())
+                        || folderMembers.contains(member.getProfile().getEmail()))
+                .map(this::getMemberRole)
+                .collect(Collectors.toList());
+        if (roles.isEmpty()) {
+            logger.warn("No team member is a member of the team folder. teamFolderId={}", teamFolderId);
+        }
+        return roles;
     }
 
     /**
