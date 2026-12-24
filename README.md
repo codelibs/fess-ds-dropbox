@@ -32,6 +32,7 @@ basic_plan=false
 |----------------| --- |
 | *access_token* | An access token of Dropbox (Generated on [App Console](https://www.dropbox.com/developers/apps)) |
 | *basic_plan*   | This parameter is set to `true` if the target for crawling is under the Basic plan. The default value is `false`. |
+| *use_team_folder_members* | When `true`, the files of a team folder get only the members of that folder, directly or through a group, instead of every team member. The default value is `false`. See [Team folders](#team-folders). |
 | *proxy_host*   | The host name of an HTTP proxy to connect to Dropbox through. When it is not set, Dropbox is accessed directly (the JVM proxy properties are not used). Optional. |
 | *proxy_port*   | The port of the HTTP proxy. Required when *proxy_host* is set. |
 
@@ -99,3 +100,21 @@ role=paper.roles
 
 Without the `role` script, neither the member roles nor `default_permissions` reach the documents, and the
 crawl logs a WARN.
+
+### Team folders
+
+By default, the files of a team folder get the roles of every member of the team. With
+`use_team_folder_members=true`, they get the roles of the members of that folder only:
+
+- The access token also needs the scopes to list the members of a shared folder (`sharing.read`) and of a
+  group (`groups.read`).
+- If the members of a folder cannot be listed, the folder is not indexed and the crawl fails, so the
+  documents of earlier crawls are kept.
+- If no team member is a member of the team folder itself, for example when members are added only to
+  folders inside it, its files get no member role and are found only through `default_permissions`. The
+  crawl logs a WARN.
+- The members are taken from the team folder itself. A folder inside it with its own members gets the
+  members of the team folder.
+
+If this does not work as you expect, please report it in
+[Issues](https://github.com/codelibs/fess-ds-dropbox/issues).

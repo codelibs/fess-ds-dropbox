@@ -21,7 +21,10 @@ import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.apache.commons.io.output.DeferredFileOutputStream;
@@ -49,7 +52,12 @@ import com.dropbox.core.v2.files.Metadata;
 import com.dropbox.core.v2.paper.ExportFormat;
 import com.dropbox.core.v2.paper.ListPaperDocsResponse;
 import com.dropbox.core.v2.paper.PaperDocExportResult;
+import com.dropbox.core.v2.sharing.DbxUserSharingRequests;
+import com.dropbox.core.v2.sharing.SharedFolderMembers;
+import com.dropbox.core.v2.sharing.UserMembershipInfo;
 import com.dropbox.core.v2.team.AdminTier;
+import com.dropbox.core.v2.team.GroupSelector;
+import com.dropbox.core.v2.team.GroupsMembersListResult;
 import com.dropbox.core.v2.team.MembersListResult;
 import com.dropbox.core.v2.team.TeamFolderListResult;
 import com.dropbox.core.v2.team.TeamFolderMetadata;
@@ -236,6 +244,46 @@ public class DropboxClient {
             }
             teamFolderListResult = teamClient.team().teamFolderListContinue(teamFolderListResult.getCursor());
         }
+    }
+
+    /**
+     * Retrieves who is a member of a team folder, either directly or through a group.
+     *
+     * @param adminId The ID of the administrator.
+     * @param teamFolderId The ID of the team folder.
+     * @return The team member IDs and e-mail addresses of the direct members, and the team member IDs of the members of
+     *         the member groups.
+     * @throws DbxException If an error occurs while accessing the Dropbox API.
+     */
+    public Set<String> getTeamFolderMembers(final String adminId, final String teamFolderId) throws DbxException {
+        final DbxUserSharingRequests sharing = teamClient.asAdmin(adminId).sharing();
+        final Set<String> members = new HashSet<>();
+        final Set<String> groupIds = new LinkedHashSet<>();
+        SharedFolderMembers folderMembers = sharing.listFolderMembers(teamFolderId);
+        while (true) {
+            for (final UserMembershipInfo user : folderMembers.getUsers()) {
+                if (user.getUser().getTeamMemberId() != null) {
+                    members.add(user.getUser().getTeamMemberId());
+                }
+                members.add(user.getUser().getEmail());
+            }
+            folderMembers.getGroups().forEach(group -> groupIds.add(group.getGroup().getGroupId()));
+            if (folderMembers.getCursor() == null) {
+                break;
+            }
+            folderMembers = sharing.listFolderMembersContinue(folderMembers.getCursor());
+        }
+        for (final String groupId : groupIds) {
+            GroupsMembersListResult groupMembers = teamClient.team().groupsMembersList(GroupSelector.groupId(groupId));
+            while (true) {
+                groupMembers.getMembers().forEach(member -> members.add(member.getProfile().getTeamMemberId()));
+                if (!groupMembers.getHasMore()) {
+                    break;
+                }
+                groupMembers = teamClient.team().groupsMembersListContinue(groupMembers.getCursor());
+            }
+        }
+        return members;
     }
 
     /**
