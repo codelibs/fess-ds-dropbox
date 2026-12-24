@@ -125,6 +125,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
         if (logger.isDebugEnabled()) {
             logger.debug("config: {}", config);
         }
+        DropboxDataStore.warnIfRolesNotApplied(paramMap, scriptMap, "paper.roles");
         final ExecutorService executorService =
                 Executors.newFixedThreadPool(Integer.parseInt(paramMap.getAsString(NUMBER_OF_THREADS, "1")));
         final List<String> failures = Collections.synchronizedList(new ArrayList<>());
