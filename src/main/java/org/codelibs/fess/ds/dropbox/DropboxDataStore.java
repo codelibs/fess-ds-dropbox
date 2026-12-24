@@ -62,6 +62,7 @@ import com.dropbox.core.v2.files.FileMetadata;
 import com.dropbox.core.v2.files.FolderMetadata;
 import com.dropbox.core.v2.files.Metadata;
 import com.dropbox.core.v2.team.TeamMemberInfo;
+import com.dropbox.core.v2.team.TeamMemberStatus;
 
 /**
  * DataStore for Dropbox.
@@ -194,26 +195,55 @@ public class DropboxDataStore extends AbstractDataStore {
         final ExecutorService executorService =
                 Executors.newFixedThreadPool(Integer.parseInt(paramMap.getAsString(NUMBER_OF_THREADS, "1")));
 
+        final List<String> failures = Collections.synchronizedList(new ArrayList<>());
         try {
             final DropboxClient client = createClient(paramMap);
             final Boolean isBasicPlan = Boolean.parseBoolean(paramMap.getAsString(BASIC_PLAN, "false"));
             if (isBasicPlan) {
-                crawlBasicFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, "");
+                crawlBasicFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, "", failures);
             } else {
                 final List<TeamMemberInfo> members = client.getMembers();
-                crawlMemberFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members);
-                crawlTeamFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members);
+                crawlMemberFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members,
+                        failures);
+                crawlTeamFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members,
+                        failures);
             }
             // awaitTermination() only returns early once the executor has been shut down; without
             // this it always waits out the full timeout, even when nothing was submitted.
             executorService.shutdown();
-            executorService.awaitTermination(60, TimeUnit.SECONDS);
+            awaitCompletion(executorService);
+            checkFailures(failures);
         } catch (final DbxException e) {
             throw new DataStoreException("Dropbox exception occurs.", e);
         } catch (final InterruptedException e) {
             throw new InterruptedRuntimeException(e);
         } finally {
             executorService.shutdown();
+        }
+    }
+
+    /**
+     * Waits for every submitted file to be stored. Fess commits and removes old documents as soon as
+     * {@code storeData()} returns, so returning earlier would delete the documents still being crawled.
+     *
+     * @param executorService The executor service, already shut down.
+     * @throws InterruptedException If the thread is interrupted while waiting.
+     */
+    static void awaitCompletion(final ExecutorService executorService) throws InterruptedException {
+        while (!executorService.awaitTermination(60, TimeUnit.SECONDS)) {
+            logger.info("Waiting for the remaining files to be crawled.");
+        }
+    }
+
+    /**
+     * Fails the crawl if a listing failed, so that Fess keeps the documents of the files it did not reach.
+     *
+     * @param failures What could not be listed.
+     * @throws DataStoreException If {@code failures} is not empty.
+     */
+    static void checkFailures(final List<String> failures) {
+        if (!failures.isEmpty()) {
+            throw new DataStoreException("Some listings failed: " + String.join(", ", failures));
         }
     }
 
@@ -229,10 +259,11 @@ public class DropboxDataStore extends AbstractDataStore {
      * @param executorService The executor service.
      * @param client The Dropbox client.
      * @param path The path to crawl.
+     * @param failures Receives what could not be listed.
      */
     protected void crawlBasicFiles(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config,
-            final ExecutorService executorService, final DropboxClient client, final String path) {
+            final ExecutorService executorService, final DropboxClient client, final String path, final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling files.");
         }
@@ -246,13 +277,14 @@ public class DropboxDataStore extends AbstractDataStore {
                     });
                 } else if (metadata instanceof FolderMetadata) {
                     crawlBasicFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client,
-                            metadata.getPathLower());
+                            metadata.getPathLower(), failures);
                 } else {
                     logger.warn("Unexpected metadata: {}", metadata);
                 }
             });
         } catch (DbxException e) {
             logger.warn("Failed to list files. path={}", path, e);
+            failures.add("path=" + path);
         }
     }
 
@@ -268,14 +300,17 @@ public class DropboxDataStore extends AbstractDataStore {
      * @param executorService The executor service.
      * @param client The Dropbox client.
      * @param members The list of team members.
+     * @param failures Receives what could not be listed.
      */
     protected void crawlMemberFiles(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config,
-            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members) {
+            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members,
+            final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling member files.");
         }
-        members.forEach(member -> {
+        // an invited member has not joined yet and has no files to list
+        members.stream().filter(member -> member.getProfile().getStatus() != TeamMemberStatus.INVITED).forEach(member -> {
             final String memberId = member.getProfile().getTeamMemberId();
             final List<String> roles = Collections.singletonList(getMemberRole(member));
             try {
@@ -284,7 +319,8 @@ public class DropboxDataStore extends AbstractDataStore {
                                 config, client, memberId, null, null,
                                 "/" + member.getProfile().getName().getDisplayName() + metadata.getPathDisplay(), metadata, roles)));
             } catch (final DbxException e) {
-                logger.debug("Failed to get member files.", e);
+                logger.warn("Failed to get member files. memberId={}", memberId, e);
+                failures.add("member=" + memberId);
             }
         });
     }
@@ -301,10 +337,12 @@ public class DropboxDataStore extends AbstractDataStore {
      * @param executorService The executor service.
      * @param client The Dropbox client.
      * @param members The list of team members.
+     * @param failures Receives what could not be listed.
      */
     protected void crawlTeamFiles(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config,
-            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members) {
+            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members,
+            final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling team files.");
         }
@@ -327,16 +365,20 @@ public class DropboxDataStore extends AbstractDataStore {
                                                 .execute(() -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config,
                                                         client, null, adminId, teamFolderId, meta.getPathDisplay(), meta, roles)));
                             } catch (final DbxException e) {
-                                logger.debug("Failed to get team files.", e);
+                                logger.warn("Failed to get team files. teamFolderId={}, path={}", teamFolderId, metadata.getPathDisplay(),
+                                        e);
+                                failures.add("teamFolder=" + teamFolderId + metadata.getPathDisplay());
                             }
                         }
                     });
                 } catch (final DbxException e) {
-                    logger.debug("Failed to get team files.", e);
+                    logger.warn("Failed to get team files. teamFolderId={}", teamFolderId, e);
+                    failures.add("teamFolder=" + teamFolderId);
                 }
             });
         } catch (final DbxException e) {
-            logger.debug("Failed to get team folders.", e);
+            logger.warn("Failed to get team folders.", e);
+            failures.add("teamFolders");
         }
     }
 
