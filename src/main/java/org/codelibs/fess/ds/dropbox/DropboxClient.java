@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -49,6 +50,7 @@ import com.dropbox.core.v2.paper.ExportFormat;
 import com.dropbox.core.v2.paper.ListPaperDocsResponse;
 import com.dropbox.core.v2.paper.PaperDocExportResult;
 import com.dropbox.core.v2.team.AdminTier;
+import com.dropbox.core.v2.team.MembersListResult;
 import com.dropbox.core.v2.team.TeamFolderListResult;
 import com.dropbox.core.v2.team.TeamFolderMetadata;
 import com.dropbox.core.v2.team.TeamMemberInfo;
@@ -151,7 +153,7 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public void getMembers(final Consumer<TeamMemberInfo> consumer) throws DbxException {
-        teamClient.team().membersList().getMembers().forEach(consumer);
+        getMembers().forEach(consumer);
     }
 
     /**
@@ -161,7 +163,13 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public List<TeamMemberInfo> getMembers() throws DbxException {
-        return teamClient.team().membersList().getMembers();
+        MembersListResult result = teamClient.team().membersList();
+        final List<TeamMemberInfo> members = new ArrayList<>(result.getMembers());
+        while (result.getHasMore()) {
+            result = teamClient.team().membersListContinue(result.getCursor());
+            members.addAll(result.getMembers());
+        }
+        return members;
     }
 
     /**
@@ -409,7 +417,7 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public TeamMemberInfo getAdmin() throws DbxException {
-        return getAdmin(teamClient.team().membersList().getMembers());
+        return getAdmin(getMembers());
     }
 
     /**

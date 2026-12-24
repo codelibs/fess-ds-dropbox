@@ -218,9 +218,13 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
     }
 
     @Test
-    public void test_storeData_basicPlan_listFailure_doesNotThrow() throws Exception {
-        final long elapsed = storeDataMillis(newDataStore(new BadResponseCodeException("req", "Bad", 503)), newParams(true));
-        assertTrue("elapsed=" + elapsed + "ms", elapsed < 20_000L);
+    public void test_storeData_basicPlan_listFailure_failsTheCrawl() throws Exception {
+        try {
+            storeDataMillis(newDataStore(new BadResponseCodeException("req", "Bad", 503)), newParams(true));
+            fail("Fess must learn that the listing is incomplete");
+        } catch (final DataStoreException e) {
+            assertFalse(e.getMessage(), e.getMessage().contains("secret-token-value"));
+        }
     }
 
     @Test

@@ -61,6 +61,7 @@ import com.dropbox.core.v2.files.FolderMetadata;
 import com.dropbox.core.v2.files.Metadata;
 import com.dropbox.core.v2.paper.PaperDocExportResult;
 import com.dropbox.core.v2.team.TeamMemberInfo;
+import com.dropbox.core.v2.team.TeamMemberStatus;
 
 /**
  * DataStore for Dropbox Paper.
@@ -126,18 +127,20 @@ public class DropboxPaperDataStore extends AbstractDataStore {
         }
         final ExecutorService executorService =
                 Executors.newFixedThreadPool(Integer.parseInt(paramMap.getAsString(NUMBER_OF_THREADS, "1")));
+        final List<String> failures = Collections.synchronizedList(new ArrayList<>());
         try {
             final DropboxClient client = createClient(paramMap);
             final Boolean isBasicPlan = Boolean.parseBoolean(paramMap.getAsString(BASIC_PLAN, "false"));
             if (isBasicPlan) {
-                crawlBasicPapers(dataConfig, callback, paramMap, scriptMap, defaultDataMap, executorService, config, client, "");
+                crawlBasicPapers(dataConfig, callback, paramMap, scriptMap, defaultDataMap, executorService, config, client, "", failures);
             } else {
-                crawlMemberPapers(dataConfig, callback, paramMap, scriptMap, defaultDataMap, executorService, config, client);
+                crawlMemberPapers(dataConfig, callback, paramMap, scriptMap, defaultDataMap, executorService, config, client, failures);
             }
             // awaitTermination() only returns early once the executor has been shut down; without
             // this it always waits out the full timeout, even when nothing was submitted.
             executorService.shutdown();
-            executorService.awaitTermination(60, TimeUnit.SECONDS);
+            DropboxDataStore.awaitCompletion(executorService);
+            DropboxDataStore.checkFailures(failures);
         } catch (final InterruptedException e) {
             throw new DataStoreException("Interrupted.", e);
         } finally {
@@ -156,15 +159,20 @@ public class DropboxPaperDataStore extends AbstractDataStore {
      * @param executorService The executor service.
      * @param config The configuration object.
      * @param client The Dropbox client.
+     * @param failures Receives what could not be listed.
      */
     protected void crawlMemberPapers(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final ExecutorService executorService,
-            final Config config, final DropboxClient client) {
+            final Config config, final DropboxClient client, final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling member papers.");
         }
         try {
             client.getMembers(member -> {
+                // an invited member has not joined yet and has no documents to list
+                if (member.getProfile().getStatus() == TeamMemberStatus.INVITED) {
+                    return;
+                }
                 final String memberId = member.getProfile().getTeamMemberId();
                 final List<String> roles = Collections.singletonList(getMemberRole(member));
                 try {
@@ -176,6 +184,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
                                     "/" + member.getProfile().getName().getDisplayName() + metadata.getPathDisplay(), metadata, roles)));
                 } catch (final DbxException e) {
                     logger.warn("Failed to crawl member papers. memberId={}, cause={}", memberId, describe(e), e);
+                    failures.add("member=" + memberId);
                 }
             });
         } catch (final DbxException e) {
@@ -195,10 +204,11 @@ public class DropboxPaperDataStore extends AbstractDataStore {
      * @param config The configuration object.
      * @param client The Dropbox client.
      * @param path The path to crawl.
+     * @param failures Receives what could not be listed.
      */
     protected void crawlBasicPapers(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final ExecutorService executorService,
-            final Config config, final DropboxClient client, final String path) {
+            final Config config, final DropboxClient client, final String path, final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling files: {}", path);
         }
@@ -212,13 +222,14 @@ public class DropboxPaperDataStore extends AbstractDataStore {
                     });
                 } else if (metadata instanceof FolderMetadata) {
                     crawlBasicPapers(dataConfig, callback, paramMap, scriptMap, defaultDataMap, executorService, config, client,
-                            metadata.getPathLower());
+                            metadata.getPathLower(), failures);
                 } else {
                     logger.warn("Unexpected metadata: {}", metadata);
                 }
             });
         } catch (DbxException e) {
             logger.warn("Failed to list files. path={}, cause={}", path, describe(e), e);
+            failures.add("path=" + path);
         }
     }
 
