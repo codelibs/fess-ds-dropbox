@@ -192,6 +192,7 @@ public class DropboxDataStore extends AbstractDataStore {
         if (logger.isDebugEnabled()) {
             logger.debug("config: {}", config);
         }
+        warnIfRolesNotApplied(paramMap, scriptMap, "file.roles");
         final ExecutorService executorService =
                 Executors.newFixedThreadPool(Integer.parseInt(paramMap.getAsString(NUMBER_OF_THREADS, "1")));
 
@@ -219,6 +220,23 @@ public class DropboxDataStore extends AbstractDataStore {
             throw new InterruptedRuntimeException(e);
         } finally {
             executorService.shutdown();
+        }
+    }
+
+    /**
+     * Warns, once per crawl, when no script applies the resolved roles to the documents.
+     *
+     * @param paramMap The parameters for the data store.
+     * @param scriptMap The script mapping.
+     * @param rolesField The script value that holds the roles.
+     */
+    static void warnIfRolesNotApplied(final DataStoreParams paramMap, final Map<String, String> scriptMap, final String rolesField) {
+        final String roleField = ComponentUtil.getFessConfig().getIndexFieldRole();
+        // a Basic plan has no member roles, only default_permissions
+        if (!scriptMap.containsKey(roleField) && (!Boolean.parseBoolean(paramMap.getAsString(BASIC_PLAN, "false"))
+                || StringUtil.isNotBlank(paramMap.getAsString(DEFAULT_PERMISSIONS)))) {
+            logger.warn("The scripts of this crawl config have no '{}' entry, so the member roles and default_permissions are never "
+                    + "applied to documents. Add {}={} to the scripts.", roleField, roleField, rolesField);
         }
     }
 

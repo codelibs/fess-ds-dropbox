@@ -15,6 +15,12 @@
  */
 package org.codelibs.fess.ds.dropbox;
 
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Appender;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Level;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
@@ -158,6 +164,67 @@ public class DropboxCrawlFailureTest extends UnitDsTestCase {
         store.storeData(null, null, params("false"), new HashMap<>(), new HashMap<>());
 
         assertEquals("[m2]", client.listedMembers.toString());
+    }
+
+    @Test
+    public void test_noRoleScript_warnsOnce() {
+        final List<String> warnings = roleWarnings(params("false"), new HashMap<>());
+
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0), warnings.get(0).contains("role=file.roles"));
+    }
+
+    @Test
+    public void test_roleScript_noWarning() {
+        assertEquals("[]", roleWarnings(params("false"), new HashMap<>(Map.of("role", "file.roles"))).toString());
+    }
+
+    /** A Basic plan has no member roles, so there is nothing to lose without default_permissions. */
+    @Test
+    public void test_basicPlanWithoutDefaultPermissions_noWarning() {
+        assertEquals("[]", roleWarnings(params("true"), new HashMap<>()).toString());
+    }
+
+    @Test
+    public void test_basicPlanWithDefaultPermissions_warnsOnce() {
+        final DataStoreParams params = params("true");
+        params.put("default_permissions", "{role}admin");
+
+        assertEquals(1, roleWarnings(params, new HashMap<>()).size());
+    }
+
+    /** Crawls an empty Dropbox and returns the data store's WARN messages about roles. */
+    private List<String> roleWarnings(final DataStoreParams paramMap, final Map<String, String> scriptMap) {
+        final List<String> warnings = new ArrayList<>();
+        final Appender appender = new AbstractAppender("roleWarnings", null, null, true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(final LogEvent event) {
+                if (event.getLevel() == Level.WARN && event.getMessage().getFormattedMessage().contains("scripts")) {
+                    warnings.add(event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        final org.apache.logging.log4j.core.Logger target =
+                (org.apache.logging.log4j.core.Logger) LogManager.getLogger(DropboxDataStore.class);
+        target.addAppender(appender);
+        try {
+            new DropboxDataStore() {
+                @Override
+                protected DropboxClient createClient(final DataStoreParams params) {
+                    return new StubClient(member("m1", TeamMemberStatus.ACTIVE)) {
+                        @Override
+                        public void listFiles(final String path, final boolean crawlPapers, final Consumer<Metadata> consumer) {
+                            // an empty Basic plan account
+                        }
+                    };
+                }
+            }.storeData(null, null, paramMap, scriptMap, new HashMap<>());
+        } finally {
+            target.removeAppender(appender);
+            appender.stop();
+        }
+        return warnings;
     }
 
     @Test

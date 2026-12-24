@@ -96,3 +96,6 @@ role=file.roles
 ```properties
 role=paper.roles
 ```
+
+Without the `role` script, neither the member roles nor `default_permissions` reach the documents, and the
+crawl logs a WARN.
