@@ -46,7 +46,7 @@ filetype=file.filetype
 filename=file.name
 content_length=file.size
 last_modified=file.client_modified
-role=paper.roles
+role=file.roles
 ```
 
 | Key | Value |

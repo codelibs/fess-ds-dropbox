@@ -1,0 +1,3 @@
+access_token=
+basic_plan=false
+default_permissions=

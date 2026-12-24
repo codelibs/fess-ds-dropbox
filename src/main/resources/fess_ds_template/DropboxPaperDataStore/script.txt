@@ -1,0 +1,6 @@
+title=paper.title
+content=paper.contents
+url=paper.url
+mimetype=paper.mimetype
+filetype=paper.filetype
+role=paper.roles
