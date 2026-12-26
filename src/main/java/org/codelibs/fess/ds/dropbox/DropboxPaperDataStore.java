@@ -171,7 +171,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
         try {
             client.getMembers(member -> {
                 // an invited member has not joined yet and has no documents to list
-                if (member.getProfile().getStatus() == TeamMemberStatus.INVITED) {
+                if (!alive || member.getProfile().getStatus() == TeamMemberStatus.INVITED) {
                     return;
                 }
                 final String memberId = member.getProfile().getTeamMemberId();
@@ -216,6 +216,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
 
         try {
             client.listFiles(path, true, metadata -> {
+                if (!alive) {
+                    return;
+                }
                 if (metadata instanceof FileMetadata) {
                     executorService.execute(() -> {
                         storePaperFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, client, null, null, null,
