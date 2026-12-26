@@ -41,6 +41,8 @@ import com.dropbox.core.DbxDownloader;
 import com.dropbox.core.DbxException;
 import com.dropbox.core.DbxRequestConfig;
 import com.dropbox.core.http.StandardHttpRequestor;
+import com.dropbox.core.oauth.DbxCredential;
+import com.dropbox.core.oauth.DbxOAuthException;
 import com.dropbox.core.v2.DbxClientV2;
 import com.dropbox.core.v2.DbxTeamClientV2;
 import com.dropbox.core.v2.common.PathRoot;
@@ -77,6 +79,11 @@ public class DropboxClient {
     protected static final String APP_SECRET = "app_secret";
     /** Key for the Access Token parameter. */
     protected static final String ACCESS_TOKEN = "access_token";
+    /** Key for the Refresh Token parameter. */
+    protected static final String REFRESH_TOKEN = "refresh_token";
+
+    /** The parameters of the refresh token authentication, which are set together. Scripts cannot read them. */
+    static final List<String> REFRESH_PARAMS = List.of(REFRESH_TOKEN, APP_KEY, APP_SECRET);
 
     /** Key for the proxy host parameter. */
     protected static final String PROXY_HOST = "proxy_host";
@@ -102,24 +109,75 @@ public class DropboxClient {
      * Constructs a new DropboxClient with the given DataStore parameters.
      *
      * @param params The DataStore parameters for configuration.
-     * @throws DataStoreException If the access token is not provided.
+     * @throws DataStoreException If neither an access token nor a refresh token is provided, or the refresh token
+     *         cannot be used.
      */
     public DropboxClient(final DataStoreParams params) {
+        this(params, createRequestConfig(params));
+    }
+
+    /**
+     * Constructs a new DropboxClient with the given DataStore parameters and request configuration.
+     *
+     * @param params The DataStore parameters for configuration.
+     * @param config The request configuration.
+     * @throws DataStoreException If neither an access token nor a refresh token is provided, or the refresh token
+     *         cannot be used.
+     */
+    protected DropboxClient(final DataStoreParams params, final DbxRequestConfig config) {
         this.params = params;
+        this.config = config;
 
-        final String accessToken = params.getAsString(ACCESS_TOKEN, StringUtil.EMPTY);
-        if (StringUtil.isBlank(accessToken)) {
-            throw new DataStoreException("Parameter '" + ACCESS_TOKEN + "' is required");
-        }
-
-        this.config = createRequestConfig(params);
-        this.basicClient = new DbxClientV2(config, accessToken);
-        this.teamClient = new DbxTeamClientV2(config, accessToken);
+        // one credential for both, so a refreshed access token is seen by every client made from them
+        final DbxCredential credential = createCredential(params, config);
+        this.basicClient = new DbxClientV2(config, credential);
+        this.teamClient = new DbxTeamClientV2(config, credential);
 
         final String size = params.getAsString(MAX_CACHED_CONTENT_SIZE);
         if (StringUtil.isNotBlank(size)) {
             maxCachedContentSize = Integer.parseInt(size);
         }
+    }
+
+    /**
+     * Creates the credential. With {@code refresh_token}, {@code app_key} and {@code app_secret}, an access token is
+     * requested here, and the SDK requests another one when it expires; {@code access_token} is not used. Without
+     * them, {@code access_token} is used as it is.
+     *
+     * @param params The DataStore parameters.
+     * @param config The request configuration.
+     * @return The credential.
+     * @throws DataStoreException If the parameters are incomplete or no access token can be requested with them.
+     */
+    private static DbxCredential createCredential(final DataStoreParams params, final DbxRequestConfig config) {
+        final List<String> missing =
+                REFRESH_PARAMS.stream().filter(name -> StringUtil.isBlank(params.getAsString(name, StringUtil.EMPTY))).toList();
+        if (missing.size() == REFRESH_PARAMS.size()) {
+            final String accessToken = params.getAsString(ACCESS_TOKEN, StringUtil.EMPTY);
+            if (StringUtil.isBlank(accessToken)) {
+                throw new DataStoreException("Parameter '" + ACCESS_TOKEN + "' is required, unless '" + REFRESH_TOKEN + "', '" + APP_KEY
+                        + "' and '" + APP_SECRET + "' are set");
+            }
+            return new DbxCredential(accessToken);
+        }
+        if (!missing.isEmpty()) {
+            throw new DataStoreException("Missing parameters: " + String.join(", ", missing) + ". '" + REFRESH_TOKEN + "', '" + APP_KEY
+                    + "' and '" + APP_SECRET + "' have to be set together.");
+        }
+        // there is no access token yet, so it starts as an expired one
+        final DbxCredential credential = new DbxCredential(StringUtil.EMPTY, 0L, params.getAsString(REFRESH_TOKEN),
+                params.getAsString(APP_KEY), params.getAsString(APP_SECRET));
+        try {
+            // Refreshed here because, before a request, the SDK ignores a refused refresh token (invalid_grant)
+            // and sends the request with the expired access token.
+            credential.refresh(config);
+        } catch (final DbxException e) {
+            final String cause =
+                    e instanceof final DbxOAuthException oauth ? oauth.getDbxOAuthError().getError() : e.getClass().getSimpleName();
+            throw new DataStoreException("Failed to get an access token with '" + REFRESH_TOKEN + "'. Check '" + REFRESH_TOKEN + "', '"
+                    + APP_KEY + "' and '" + APP_SECRET + "'. cause=" + cause, e);
+        }
+        return credential;
     }
 
     /**

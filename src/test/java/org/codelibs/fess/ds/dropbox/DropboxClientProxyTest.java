@@ -104,6 +104,16 @@ public class DropboxClientProxyTest {
     }
 
     @Test
+    void refreshTokenIsSentThroughTheProxy() {
+        final DataStoreParams params = proxyParams();
+        params.put("refresh_token", "refresh_token_123");
+        params.put("app_key", "app_key_123");
+        params.put("app_secret", "app_secret_123");
+        assertThrows(DataStoreException.class, () -> new DropboxClient(params));
+        assertEquals(List.of("CONNECT api.dropboxapi.com:443 HTTP/1.1"), requestLines);
+    }
+
+    @Test
     void noProxyParametersKeepTheDefaultRequestor() {
         final DropboxClient client = new DropboxClient(params());
         assertSame(StandardHttpRequestor.INSTANCE, client.config.getHttpRequestor());
