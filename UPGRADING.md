@@ -14,3 +14,17 @@ URL is now `https://www.dropbox.com/home/<team folder name>/<path in the team fo
 - Every team folder file is indexed as a new document. The documents with the old URLs stay until they expire
   (about three days with the default settings), so both are found until then.
 - `include_pattern` and `exclude_pattern` match the URL. Check the patterns which match team folder files.
+
+### Team folder files are found only by the members of the folder
+
+Before this release, every team member could find the files of every team folder. The files of a team folder
+now get the roles of the members of that folder, directly or through a group, because
+`use_team_folder_members` is `true` by default.
+
+- Before the next crawl, add the scopes `sharing.read` and `groups.read` to the Dropbox app and set a new
+  token (`refresh_token` or `access_token`). Without them the crawl fails.
+- A folder inside a team folder gets the members of the team folder, not its own. A member who was added only
+  to such a folder does not get a role on its team folder documents.
+- The team folder documents of earlier crawls, which every team member can find, stay until they expire
+  (see above). Delete them if they must not be found until then.
+- To keep giving the files to every team member, set `use_team_folder_members=false`.
