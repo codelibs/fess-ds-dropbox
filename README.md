@@ -30,11 +30,54 @@ basic_plan=false
 
 | Key            | Value |
 |----------------| --- |
-| *access_token* | An access token of Dropbox (Generated on [App Console](https://www.dropbox.com/developers/apps)) |
+| *access_token* | An access token of Dropbox (Generated on [App Console](https://www.dropbox.com/developers/apps)). It expires after about four hours, so use *refresh_token* for scheduled crawls. Not used when *refresh_token* is set. |
+| *refresh_token* | A refresh token of Dropbox, used to get access tokens as they are needed. See [Refresh token](#refresh-token). |
+| *app_key*      | The app key of your Dropbox app. Required with *refresh_token*. |
+| *app_secret*   | The app secret of your Dropbox app. Required with *refresh_token*. |
 | *basic_plan*   | This parameter is set to `true` if the target for crawling is under the Basic plan. The default value is `false`. |
 | *use_team_folder_members* | When `true`, the files of a team folder get only the members of that folder, directly or through a group, instead of every team member. The default value is `false`. See [Team folders](#team-folders). |
 | *proxy_host*   | The host name of an HTTP proxy to connect to Dropbox through. When it is not set, Dropbox is accessed directly (the JVM proxy properties are not used). Optional. |
 | *proxy_port*   | The port of the HTTP proxy. Required when *proxy_host* is set. |
+
+### Refresh token
+
+> **Experimental.** The refresh token authentication is new, and its parameters and behaviour may change. Try it,
+> and if something does not work as you expect, please report it in
+> [Issues](https://github.com/codelibs/fess-ds-dropbox/issues).
+
+With a refresh token, the data store gets a new access token by itself:
+
+```properties
+refresh_token=**********
+app_key=**********
+app_secret=**********
+```
+
+To get a refresh token (see the [OAuth guide](https://developers.dropbox.com/oauth-guide) of Dropbox):
+
+1. Open your app in the [App Console](https://www.dropbox.com/developers/apps), select the scopes the crawl
+   needs on the Permissions tab, and note the app key and the app secret.
+2. Open this URL in a browser, with your app key, and allow the access. `token_access_type=offline` is what
+   makes Dropbox issue a refresh token. Dropbox then shows an authorization code.
+
+   ```
+   https://www.dropbox.com/oauth2/authorize?client_id=<APP_KEY>&response_type=code&token_access_type=offline
+   ```
+
+3. Exchange the code, which can be used only once, for the tokens:
+
+   ```
+   curl https://api.dropboxapi.com/oauth2/token \
+       -d grant_type=authorization_code \
+       -d code=<AUTHORIZATION_CODE> \
+       -d client_id=<APP_KEY> \
+       -d client_secret=<APP_SECRET>
+   ```
+
+4. Set the `refresh_token` of the response to *refresh_token*.
+
+After you change the scopes of the app, get a new refresh token. Unlike the other parameters,
+*refresh_token*, *app_key* and *app_secret* are not variables of the scripts.
 
 ### Scripts (Dropbox)
 
@@ -106,7 +149,7 @@ crawl logs a WARN.
 By default, the files of a team folder get the roles of every member of the team. With
 `use_team_folder_members=true`, they get the roles of the members of that folder only:
 
-- The access token also needs the scopes to list the members of a shared folder (`sharing.read`) and of a
+- The token also needs the scopes to list the members of a shared folder (`sharing.read`) and of a
   group (`groups.read`).
 - If the members of a folder cannot be listed, the folder is not indexed and the crawl fails, so the
   documents of earlier crawls are kept.

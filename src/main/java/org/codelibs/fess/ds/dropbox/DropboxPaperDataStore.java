@@ -23,7 +23,6 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -256,7 +255,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             final String memberId, final String docId, final List<String> roles) {
         final Map<String, Object> dataMap = new HashMap<>(defaultDataMap);
         try {
-            final Map<String, Object> resultMap = new LinkedHashMap<>(paramMap.asMap());
+            final Map<String, Object> resultMap = DropboxDataStore.createResultMap(paramMap);
             final Map<String, Object> paperMap = new HashMap<>();
 
             final String url = getUrlFromId(docId);
@@ -371,7 +370,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
                 return;
             }
 
-            final Map<String, Object> resultMap = new LinkedHashMap<>(paramMap.asMap());
+            final Map<String, Object> resultMap = DropboxDataStore.createResultMap(paramMap);
             final Map<String, Object> paperMap = new HashMap<>();
 
             logger.info("Crawling URL: {}", url);
