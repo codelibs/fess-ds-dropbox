@@ -291,6 +291,9 @@ public class DropboxDataStore extends AbstractDataStore {
 
         try {
             client.listFiles(path, false, metadata -> {
+                if (!alive) {
+                    return;
+                }
                 if (metadata instanceof FileMetadata) {
                     executorService.execute(() -> {
                         storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, client, null, null, null,
@@ -332,6 +335,9 @@ public class DropboxDataStore extends AbstractDataStore {
         }
         // an invited member has not joined yet and has no files to list
         members.stream().filter(member -> member.getProfile().getStatus() != TeamMemberStatus.INVITED).forEach(member -> {
+            if (!alive) {
+                return;
+            }
             final String memberId = member.getProfile().getTeamMemberId();
             final List<String> roles = Collections.singletonList(getMemberRole(member));
             try {
@@ -371,6 +377,9 @@ public class DropboxDataStore extends AbstractDataStore {
             final String adminId = client.getAdmin(members).getProfile().getTeamMemberId();
             final boolean useFolderMembers = Boolean.parseBoolean(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, "false"));
             client.getTeamFolders(folder -> {
+                if (!alive) {
+                    return;
+                }
                 final String teamFolderId = folder.getTeamFolderId();
                 try {
                     final List<String> roles = useFolderMembers ? getTeamFolderRoles(client, adminId, teamFolderId, members)
