@@ -123,18 +123,22 @@ public class DropboxClient {
     }
 
     /**
-     * Creates the request configuration. The SDK's default requestor always connects directly
-     * (it is built with {@code Proxy.NO_PROXY} and ignores the JVM proxy properties), so a proxy
-     * given by the {@code proxy_host} and {@code proxy_port} parameters is passed to it explicitly.
+     * Creates the request configuration. The SDK sends a request again, up to three times and after the
+     * time given by the server, when it is rate limited (429) or the service is unavailable (503).
+     * <p>
+     * The SDK's default requestor always connects directly (it is built with {@code Proxy.NO_PROXY} and
+     * ignores the JVM proxy properties), so a proxy given by the {@code proxy_host} and {@code proxy_port}
+     * parameters is passed to it explicitly.
      *
      * @param params The DataStore parameters.
      * @return The request configuration.
      * @throws DataStoreException If {@code proxy_host} is set but {@code proxy_port} is missing or invalid.
      */
     protected static DbxRequestConfig createRequestConfig(final DataStoreParams params) {
+        final DbxRequestConfig.Builder builder = DbxRequestConfig.newBuilder("fess").withAutoRetryEnabled();
         final String proxyHost = params.getAsString(PROXY_HOST, StringUtil.EMPTY);
         if (StringUtil.isBlank(proxyHost)) {
-            return new DbxRequestConfig("fess");
+            return builder.build();
         }
         final String proxyPort = params.getAsString(PROXY_PORT, StringUtil.EMPTY);
         if (StringUtil.isBlank(proxyPort)) {
@@ -150,8 +154,8 @@ public class DropboxClient {
             logger.debug("proxy: {}:{}", proxyHost, port);
         }
         final Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost.trim(), port));
-        return new DbxRequestConfig("fess", null,
-                new StandardHttpRequestor(StandardHttpRequestor.Config.builder().withProxy(proxy).build()));
+        return builder.withHttpRequestor(new StandardHttpRequestor(StandardHttpRequestor.Config.builder().withProxy(proxy).build()))
+                .build();
     }
 
     /**
