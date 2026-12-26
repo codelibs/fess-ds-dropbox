@@ -378,8 +378,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             paperMap.put(PAPER_URL, url);
             // TODO permissions
             // final List<String> permissions = getFilePermissions(client, metadata);
-            // Handle basic paper export
-            final DbxDownloader<ExportResult> downloader = client.getBasicExporter(metadata.getPathDisplay());
+            // the file of a team member is exported by that member, as it is listed in their Dropbox
+            final DbxDownloader<ExportResult> downloader = memberId != null ? client.getMemberExporter(memberId, metadata.getPathDisplay())
+                    : client.getBasicExporter(metadata.getPathDisplay());
             final ExportResult exported = downloader.getResult();
             // Retain the original file name as title
             paperMap.put(PAPER_TITLE, metadata.getName());

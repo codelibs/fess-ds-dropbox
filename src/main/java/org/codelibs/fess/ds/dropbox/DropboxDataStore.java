@@ -393,20 +393,22 @@ public class DropboxDataStore extends AbstractDataStore {
                     return;
                 }
                 final String teamFolderId = folder.getTeamFolderId();
+                // the paths of a listing are relative to the team folder, so the same ones are in other team folders
+                final String folderPath = "/" + folder.getName();
                 try {
                     final List<String> roles = useFolderMembers ? getTeamFolderRoles(client, adminId, teamFolderId, members)
                             : members.stream().map(this::getMemberRole).collect(Collectors.toList());
                     client.getTeamFiles(adminId, teamFolderId, "", false, metadata -> {
                         if (metadata instanceof FileMetadata) {
                             executorService.execute(() -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config,
-                                    client, null, adminId, teamFolderId, metadata.getPathDisplay(), metadata, roles));
+                                    client, null, adminId, teamFolderId, folderPath + metadata.getPathDisplay(), metadata, roles));
                         } else if ((metadata instanceof FolderMetadata) && members.stream()
                                 .noneMatch(member -> member.getProfile().getName().getDisplayName().equals(metadata.getName()))) {
                             try {
                                 client.getTeamFiles(adminId, teamFolderId, metadata.getPathDisplay(), true,
-                                        meta -> executorService
-                                                .execute(() -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config,
-                                                        client, null, adminId, teamFolderId, meta.getPathDisplay(), meta, roles)));
+                                        meta -> executorService.execute(
+                                                () -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, client,
+                                                        null, adminId, teamFolderId, folderPath + meta.getPathDisplay(), meta, roles)));
                             } catch (final DbxException e) {
                                 logger.warn("Failed to get team files. teamFolderId={}, path={}", teamFolderId, metadata.getPathDisplay(),
                                         e);
