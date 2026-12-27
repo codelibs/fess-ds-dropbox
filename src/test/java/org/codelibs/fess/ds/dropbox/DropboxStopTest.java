@@ -18,6 +18,7 @@ package org.codelibs.fess.ds.dropbox;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.codelibs.fess.ds.AbstractDataStore;
@@ -192,6 +193,11 @@ public class DropboxStopTest extends UnitDsTestCase {
         @Override
         public void getTeamFolders(final Consumer<TeamFolderMetadata> consumer) {
             List.of(teamFolder("tf1"), teamFolder("tf2")).forEach(consumer);
+        }
+
+        @Override
+        public Set<String> getTeamFolderMembers(final String adminId, final String teamFolderId) {
+            return Set.of("m1");
         }
 
         @Override

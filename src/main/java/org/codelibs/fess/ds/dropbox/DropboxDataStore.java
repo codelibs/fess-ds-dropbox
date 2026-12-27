@@ -387,7 +387,9 @@ public class DropboxDataStore extends AbstractDataStore {
         }
         try {
             final String adminId = client.getAdmin(members).getProfile().getTeamMemberId();
-            final boolean useFolderMembers = Boolean.parseBoolean(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, "false"));
+            // only "false" gives the files to every team member, so a mistyped value does not widen who finds them
+            final boolean useFolderMembers =
+                    !Constants.FALSE.equalsIgnoreCase(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, Constants.TRUE));
             client.getTeamFolders(folder -> {
                 if (!alive) {
                     return;

@@ -96,11 +96,29 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
     }
 
     @Test
-    public void test_byDefaultEveryTeamMemberGetsTheFiles() {
+    public void test_byDefaultOnlyTheFolderMembersGetTheFiles() {
+        final StubClient client = new StubClient();
+        client.folderMembers = Set.of("m2");
+
+        assertEquals("[1m2@example.com]", crawl(client, null).toString());
+    }
+
+    @Test
+    public void test_everyTeamMemberGetsTheFilesWhenTurnedOff() {
         final StubClient client = new StubClient();
 
-        assertEquals("[1m1@example.com, 1m2@example.com, 1m3@example.com]", crawl(client, null).toString());
+        assertEquals("[1m1@example.com, 1m2@example.com, 1m3@example.com]", crawl(client, "false").toString());
         assertEquals("the folder members must not be requested", 0, client.folderMemberRequests);
+    }
+
+    @Test
+    public void test_onlyFalseTurnsItOff() {
+        final StubClient client = new StubClient();
+        client.folderMembers = Set.of("m2");
+
+        assertEquals("[1m2@example.com]", crawl(client, "").toString());
+        assertEquals("[1m2@example.com]", crawl(client, "off").toString());
+        assertEquals("[1m1@example.com, 1m2@example.com, 1m3@example.com]", crawl(client, "False").toString());
     }
 
     @Test
