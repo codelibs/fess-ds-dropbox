@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -108,6 +109,8 @@ public class DropboxDataStore extends AbstractDataStore {
     protected static final String EXCLUDE_PATTERN = "exclude_pattern";
     /** Parameter key for default permissions. */
     protected static final String DEFAULT_PERMISSIONS = "default_permissions";
+    /** Parameter key for giving the files of a team folder only to the members of that folder. */
+    protected static final String USE_TEAM_FOLDER_MEMBERS = "use_team_folder_members";
     /** Parameter key for the number of threads. */
     protected static final String NUMBER_OF_THREADS = "number_of_threads";
 
@@ -194,6 +197,8 @@ public class DropboxDataStore extends AbstractDataStore {
         final ExecutorService executorService =
                 Executors.newFixedThreadPool(Integer.parseInt(paramMap.getAsString(NUMBER_OF_THREADS, "1")));
 
+        // the team folders which are not indexed because their members could not be listed
+        final List<String> failures = new ArrayList<>();
         try {
             final DropboxClient client = createClient(paramMap);
             final Boolean isBasicPlan = Boolean.parseBoolean(paramMap.getAsString(BASIC_PLAN, "false"));
@@ -202,12 +207,16 @@ public class DropboxDataStore extends AbstractDataStore {
             } else {
                 final List<TeamMemberInfo> members = client.getMembers();
                 crawlMemberFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members);
-                crawlTeamFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members);
+                crawlTeamFiles(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config, executorService, client, members,
+                        failures);
             }
             // awaitTermination() only returns early once the executor has been shut down; without
             // this it always waits out the full timeout, even when nothing was submitted.
             executorService.shutdown();
             executorService.awaitTermination(60, TimeUnit.SECONDS);
+            if (!failures.isEmpty()) {
+                throw new DataStoreException("Failed to get the members of team folders: " + String.join(", ", failures));
+            }
         } catch (final DbxException e) {
             throw new DataStoreException("Dropbox exception occurs.", e);
         } catch (final InterruptedException e) {
@@ -301,19 +310,31 @@ public class DropboxDataStore extends AbstractDataStore {
      * @param executorService The executor service.
      * @param client The Dropbox client.
      * @param members The list of team members.
+     * @param failures Receives the team folders whose members could not be listed.
      */
     protected void crawlTeamFiles(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config,
-            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members) {
+            final ExecutorService executorService, final DropboxClient client, final List<TeamMemberInfo> members,
+            final List<String> failures) {
         if (logger.isDebugEnabled()) {
             logger.debug("Crawling team files.");
         }
         try {
             final String adminId = client.getAdmin(members).getProfile().getTeamMemberId();
+            // only "false" gives the files to every team member, so a mistyped value does not widen who finds them
+            final boolean useFolderMembers =
+                    !Constants.FALSE.equalsIgnoreCase(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, Constants.TRUE));
             client.getTeamFolders(folder -> {
                 final String teamFolderId = folder.getTeamFolderId();
-                // TODO use group
-                final List<String> roles = members.stream().map(this::getMemberRole).collect(Collectors.toList());
+                final List<String> roles;
+                try {
+                    roles = useFolderMembers ? getTeamFolderRoles(client, adminId, teamFolderId, members)
+                            : members.stream().map(this::getMemberRole).collect(Collectors.toList());
+                } catch (final DbxException e) {
+                    logger.warn("Failed to get team folder members. teamFolderId={}", teamFolderId, e);
+                    failures.add(teamFolderId);
+                    return;
+                }
                 try {
                     client.getTeamFiles(adminId, teamFolderId, "", false, metadata -> {
                         if (metadata instanceof FileMetadata) {
@@ -338,6 +359,30 @@ public class DropboxDataStore extends AbstractDataStore {
         } catch (final DbxException e) {
             logger.debug("Failed to get team folders.", e);
         }
+    }
+
+    /**
+     * Gets the roles of the team members who are members of a team folder.
+     *
+     * @param client The Dropbox client.
+     * @param adminId The ID of the administrator.
+     * @param teamFolderId The ID of the team folder.
+     * @param members The list of team members.
+     * @return The roles of those members.
+     * @throws DbxException If the members of the folder could not be listed.
+     */
+    protected List<String> getTeamFolderRoles(final DropboxClient client, final String adminId, final String teamFolderId,
+            final List<TeamMemberInfo> members) throws DbxException {
+        final Set<String> folderMembers = client.getTeamFolderMembers(adminId, teamFolderId);
+        final List<String> roles = members.stream()
+                .filter(member -> folderMembers.contains(member.getProfile().getTeamMemberId())
+                        || folderMembers.contains(member.getProfile().getEmail()))
+                .map(this::getMemberRole)
+                .collect(Collectors.toList());
+        if (roles.isEmpty()) {
+            logger.warn("No team member is a member of the team folder. teamFolderId={}", teamFolderId);
+        }
+        return roles;
     }
 
     /**
