@@ -510,6 +510,18 @@ public class DropboxClient {
     }
 
     /**
+     * Gets an exporter for a file of a specific team member.
+     *
+     * @param memberId The ID of the team member.
+     * @param path The path of the file.
+     * @return An exporter for the file.
+     * @throws DbxException If an error occurs while accessing the Dropbox API.
+     */
+    public DbxDownloader<ExportResult> getMemberExporter(final String memberId, final String path) throws DbxException {
+        return teamClient.asMember(memberId).files().export(path, "markdown");
+    }
+
+    /**
      * Gets a downloader for a Paper document for basic plan.
      *
      * @param docId The ID of the Paper document.

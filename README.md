@@ -146,6 +146,8 @@ crawl logs a WARN.
 
 ### Team folders
 
+The URL of a team folder file is `https://www.dropbox.com/home/<team folder name>/<path in the team folder>`.
+
 By default, the files of a team folder get the roles of every member of the team. With
 `use_team_folder_members=true`, they get the roles of the members of that folder only:
 
