@@ -227,6 +227,18 @@ public class DropboxDataStore extends AbstractDataStore {
     }
 
     /**
+     * Creates the variables of the scripts from the parameters, without those of the refresh token authentication.
+     *
+     * @param paramMap The parameters for the data store.
+     * @return A new map which the document is added to.
+     */
+    static Map<String, Object> createResultMap(final DataStoreParams paramMap) {
+        final Map<String, Object> resultMap = new LinkedHashMap<>(paramMap.asMap());
+        resultMap.keySet().removeAll(DropboxClient.REFRESH_PARAMS);
+        return resultMap;
+    }
+
+    /**
      * Crawls files for a basic (individual) account.
      *
      * @param dataConfig The data configuration.
@@ -426,7 +438,7 @@ public class DropboxDataStore extends AbstractDataStore {
                 return;
             }
 
-            final Map<String, Object> resultMap = new LinkedHashMap<>(paramMap.asMap());
+            final Map<String, Object> resultMap = createResultMap(paramMap);
             final Map<String, Object> fileMap = new HashMap<>();
 
             logger.info("Crawling URL: {}", url);
