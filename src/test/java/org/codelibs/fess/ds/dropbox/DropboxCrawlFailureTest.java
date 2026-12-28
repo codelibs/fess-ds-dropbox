@@ -336,7 +336,7 @@ public class DropboxCrawlFailureTest extends UnitDsTestCase {
 
     private static TeamMemberInfo member(final String id, final TeamMemberStatus status) {
         return new TeamMemberInfo(new TeamMemberProfile(id, id + "@example.com", true, status, new Name(id, id, id, id, id),
-                TeamMembershipType.FULL, List.of(), "1"), AdminTier.TEAM_ADMIN);
+                TeamMembershipType.FULL, List.of(), "1", "1"), AdminTier.TEAM_ADMIN);
     }
 
     /** Client double whose listings are empty, or fail where asked to. */

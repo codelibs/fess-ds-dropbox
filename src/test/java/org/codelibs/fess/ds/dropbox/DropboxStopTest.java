@@ -144,7 +144,7 @@ public class DropboxStopTest extends UnitDsTestCase {
 
     private static TeamMemberInfo member(final String id) {
         return new TeamMemberInfo(new TeamMemberProfile(id, id + "@example.com", true, TeamMemberStatus.ACTIVE,
-                new Name(id, id, id, id, id), TeamMembershipType.FULL, List.of(), "1"), AdminTier.TEAM_ADMIN);
+                new Name(id, id, id, id, id), TeamMembershipType.FULL, List.of(), "1", "1"), AdminTier.TEAM_ADMIN);
     }
 
     private static TeamFolderMetadata teamFolder(final String id) {
