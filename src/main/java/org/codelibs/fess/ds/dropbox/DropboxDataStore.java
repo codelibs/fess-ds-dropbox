@@ -62,6 +62,7 @@ import com.dropbox.core.DbxException;
 import com.dropbox.core.v2.files.FileMetadata;
 import com.dropbox.core.v2.files.FolderMetadata;
 import com.dropbox.core.v2.files.Metadata;
+import com.dropbox.core.v2.team.TeamFolderStatus;
 import com.dropbox.core.v2.team.TeamMemberInfo;
 
 /**
@@ -338,6 +339,11 @@ public class DropboxDataStore extends AbstractDataStore {
                     !Constants.FALSE.equalsIgnoreCase(paramMap.getAsString(USE_TEAM_FOLDER_MEMBERS, Constants.TRUE));
             client.getTeamFolders(folder -> {
                 final String teamFolderId = folder.getTeamFolderId();
+                // members cannot access a folder which is archived or being archived
+                if (folder.getStatus() != TeamFolderStatus.ACTIVE) {
+                    logger.info("Skipping a team folder which is not active. teamFolderId={}, status={}", teamFolderId, folder.getStatus());
+                    return;
+                }
                 final List<String> roles;
                 try {
                     roles = useFolderMembers ? getTeamFolderRoles(client, adminId, teamFolderId, members)

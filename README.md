@@ -140,6 +140,8 @@ Without the `role` script, neither the member roles nor `default_permissions` re
 
 ### Team folders
 
+Only active team folders are crawled. A team folder which is archived, or being archived, is skipped.
+
 The files of a team folder get the roles of the members of that folder, directly or through a group:
 
 - The token also needs the scopes to list the members of a shared folder (`sharing.read`) and of a
