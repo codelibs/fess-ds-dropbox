@@ -62,6 +62,7 @@ import com.dropbox.core.DbxException;
 import com.dropbox.core.v2.files.FileMetadata;
 import com.dropbox.core.v2.files.FolderMetadata;
 import com.dropbox.core.v2.files.Metadata;
+import com.dropbox.core.v2.team.TeamFolderStatus;
 import com.dropbox.core.v2.team.TeamMemberInfo;
 import com.dropbox.core.v2.team.TeamMemberStatus;
 
@@ -395,6 +396,11 @@ public class DropboxDataStore extends AbstractDataStore {
                     return;
                 }
                 final String teamFolderId = folder.getTeamFolderId();
+                // members cannot access a folder which is archived or being archived
+                if (folder.getStatus() != TeamFolderStatus.ACTIVE) {
+                    logger.info("Skipping a team folder which is not active. teamFolderId={}, status={}", teamFolderId, folder.getStatus());
+                    return;
+                }
                 // the paths of a listing are relative to the team folder, so the same ones are in other team folders
                 final String folderPath = "/" + folder.getName();
                 try {

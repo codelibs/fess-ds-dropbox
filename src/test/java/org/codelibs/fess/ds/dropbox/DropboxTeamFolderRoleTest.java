@@ -154,6 +154,30 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
     }
 
     @Test
+    public void test_onlyActiveTeamFoldersAreCrawled() {
+        final List<String> listed = new ArrayList<>();
+        final StubClient client = new StubClient() {
+            @Override
+            public void getTeamFolders(final Consumer<TeamFolderMetadata> consumer) {
+                for (final TeamFolderStatus status : TeamFolderStatus.values()) {
+                    consumer.accept(new TeamFolderMetadata(status.name(), status.name(), status, false, SyncSetting.DEFAULT,
+                            List.<ContentSyncSetting> of()));
+                }
+            }
+
+            @Override
+            public void getTeamFiles(final String adminId, final String teamFolderId, final String path, final boolean recursive,
+                    final Consumer<Metadata> consumer) {
+                listed.add(teamFolderId);
+            }
+        };
+
+        store(client, new ArrayList<>()).storeData(null, null, params("false"), new HashMap<>(), new HashMap<>());
+
+        assertEquals("[ACTIVE]", listed.toString());
+    }
+
+    @Test
     public void test_getTeamFolderMembers_readsUsersAndGroupMembersOfEveryPage() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
