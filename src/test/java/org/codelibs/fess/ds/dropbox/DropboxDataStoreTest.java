@@ -70,29 +70,35 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         super.tearDown(testInfo);
     }
 
+    @Test
     public void test_getUrl() throws Exception {
         assertEquals("https://www.dropbox.com/home/Test%201/Test%202/fi%20le.png", dataStore.getUrl("/Test 1/Test 2/fi le.png"));
     }
 
+    @Test
     public void test_getUrl_simple() throws Exception {
         assertEquals("https://www.dropbox.com/home/test.txt", dataStore.getUrl("/test.txt"));
     }
 
+    @Test
     public void test_getUrl_withSpecialCharacters() throws Exception {
         assertEquals("https://www.dropbox.com/home/test%20&%20file.pdf", dataStore.getUrl("/test & file.pdf"));
     }
 
+    @Test
     public void test_getUrl_withJapanese() throws Exception {
         String result = dataStore.getUrl("/テスト/ファイル.txt");
         assertNotNull(result);
         assertTrue(result.startsWith("https://www.dropbox.com/home/"));
     }
 
+    @Test
     public void test_getUrl_nested() throws Exception {
         assertEquals("https://www.dropbox.com/home/folder1/folder2/folder3/file.docx",
                 dataStore.getUrl("/folder1/folder2/folder3/file.docx"));
     }
 
+    @Test
     public void test_getFileMimeType_fromName() throws Exception {
         java.util.Date now = new java.util.Date();
         FileMetadata file = FileMetadata.newBuilder("test.txt", "id-1", now, now, "0123456789abcdef0123456789abcdef01234567", 100L).build();
@@ -101,6 +107,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("text/plain", mimeType);
     }
 
+    @Test
     public void test_getFileMimeType_pdf() throws Exception {
         java.util.Date now = new java.util.Date();
         FileMetadata file =
@@ -110,6 +117,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("application/pdf", mimeType);
     }
 
+    @Test
     public void test_getFileMimeType_unknown() throws Exception {
         java.util.Date now = new java.util.Date();
         FileMetadata file =
@@ -119,6 +127,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("application/octet-stream", mimeType);
     }
 
+    @Test
     public void test_getFileMimeType_fromStream() throws Exception {
         java.util.Date now = new java.util.Date();
         FileMetadata file = FileMetadata.newBuilder("test", "id-4", now, now, "0123456789abcdef0123456789abcdef01234567", 100L).build();
@@ -129,10 +138,12 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("image/gif", mimeType);
     }
 
+    @Test
     public void test_getName() throws Exception {
         assertEquals("DropboxDataStore", dataStore.getName());
     }
 
+    @Test
     public void test_Config_defaults() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         DropboxDataStore.Config config = new DropboxDataStore.Config(paramMap);
@@ -143,6 +154,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals(".*", config.supportedMimeTypes[0]);
     }
 
+    @Test
     public void test_Config_customMaxSize() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("max_size", "5000000");
@@ -150,6 +162,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals(5000000L, config.maxSize);
     }
 
+    @Test
     public void test_Config_invalidMaxSize() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("max_size", "invalid");
@@ -157,6 +170,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals(10000000L, config.maxSize); // falls back to default
     }
 
+    @Test
     public void test_Config_ignoreFolder_false() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("ignore_folder", "false");
@@ -164,6 +178,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertFalse(config.ignoreFolder);
     }
 
+    @Test
     public void test_Config_ignoreError_false() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("ignore_error", "false");
@@ -171,6 +186,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertFalse(config.ignoreError);
     }
 
+    @Test
     public void test_Config_supportedMimeTypes() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("supported_mimetypes", "text/.*,application/pdf");
@@ -180,6 +196,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("application/pdf", config.supportedMimeTypes[1]);
     }
 
+    @Test
     public void test_Config_fields() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("fields", "field1, field2, field3");
@@ -190,6 +207,7 @@ public class DropboxDataStoreTest extends UnitDsTestCase {
         assertEquals("field3", config.fields[2]);
     }
 
+    @Test
     public void test_Config_toString() throws Exception {
         DataStoreParams paramMap = new DataStoreParams();
         paramMap.put("max_size", "5000000");

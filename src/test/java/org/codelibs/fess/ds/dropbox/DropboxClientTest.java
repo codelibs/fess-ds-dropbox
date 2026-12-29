@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.ds.dropbox;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
 import java.util.ArrayList;
@@ -53,6 +54,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         super.tearDown(testInfo);
     }
 
+    @Test
     public void test_constructor_withValidAccessToken() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token_123");
@@ -63,6 +65,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         assertNotNull(client.teamClient);
     }
 
+    @Test
     public void test_constructor_withoutAccessToken() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         try {
@@ -74,6 +77,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         }
     }
 
+    @Test
     public void test_constructor_withEmptyAccessToken() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "");
@@ -85,6 +89,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         }
     }
 
+    @Test
     public void test_constructor_withMaxCachedContentSize() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -94,6 +99,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         assertEquals(2097152, client.maxCachedContentSize);
     }
 
+    @Test
     public void test_constructor_defaultMaxCachedContentSize() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -101,6 +107,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         assertEquals(1024 * 1024, client.maxCachedContentSize);
     }
 
+    @Test
     public void test_getAdmin_findAdmin() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -125,6 +132,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         assertEquals("admin1", admin.getProfile().getTeamMemberId());
     }
 
+    @Test
     public void test_getAdmin_noAdmin() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -150,6 +158,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         }
     }
 
+    @Test
     public void test_getAdmin_emptyList() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -164,6 +173,7 @@ public class DropboxClientTest extends UnitDsTestCase {
         }
     }
 
+    @Test
     public void test_getAdmin_multipleAdmins() throws Exception {
         final DataStoreParams params = new DataStoreParams();
         params.put(DropboxClient.ACCESS_TOKEN, "test_token");
@@ -189,18 +199,22 @@ public class DropboxClientTest extends UnitDsTestCase {
         assertEquals("admin1", admin.getProfile().getTeamMemberId());
     }
 
+    @Test
     public void test_params_appKey() throws Exception {
         assertEquals("app_key", DropboxClient.APP_KEY);
     }
 
+    @Test
     public void test_params_appSecret() throws Exception {
         assertEquals("app_secret", DropboxClient.APP_SECRET);
     }
 
+    @Test
     public void test_params_accessToken() throws Exception {
         assertEquals("access_token", DropboxClient.ACCESS_TOKEN);
     }
 
+    @Test
     public void test_params_maxCachedContentSize() throws Exception {
         assertEquals("max_cached_content_size", DropboxClient.MAX_CACHED_CONTENT_SIZE);
     }
