@@ -28,3 +28,9 @@ now get the roles of the members of that folder, directly or through a group, be
 - The team folder documents of earlier crawls, which every team member can find, stay until they expire
   (see above). Delete them if they must not be found until then.
 - To keep giving the files to every team member, set `use_team_folder_members=false`.
+
+### Archived team folders are not crawled
+
+Archived team folders, and those being archived, were crawled like active ones. They are now skipped. Their
+documents from earlier crawls stay until they expire (about three days with the default settings). Delete them
+if they must not be found until then.
