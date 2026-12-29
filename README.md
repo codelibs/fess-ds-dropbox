@@ -164,6 +164,10 @@ The files of a team folder get the roles of the members of that folder, directly
 - The members are taken from the team folder itself. A folder inside it with its own members gets the
   members of the team folder, not its own, even if Dropbox does not give some of them access to it.
 
+In a team with a shared team root, a folder at the top of that root whose name is the display name of a team
+member is taken as the folder of that member and is not crawled as a team folder. In other team folders, every
+folder is crawled.
+
 With `use_team_folder_members=false`, the files of a team folder get the roles of every member of the team,
 and these two scopes are not needed.
 

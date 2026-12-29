@@ -122,6 +122,60 @@ public class DropboxTeamPathTest extends UnitDsTestCase {
     }
 
     @Test
+    public void test_aTeamFolderSubfolderNamedAsAMemberIsCrawled() {
+        // the only team member is "m1"
+        assertEquals("[/team/a.txt, /team/m1/b.txt]", crawlMemberNamedFolder(false).toString());
+    }
+
+    @Test
+    public void test_memberFoldersOfASharedTeamRootAreLeftToTheMemberCrawl() {
+        assertEquals("[/team/a.txt]", crawlMemberNamedFolder(true).toString());
+    }
+
+    /** Crawls a team folder with a file at the top and another one in a folder named as the team member. */
+    private List<String> crawlMemberNamedFolder(final boolean teamSharedDropbox) {
+        final DropboxClient client = new TwoTeamFoldersClient() {
+            @Override
+            public void getTeamFolders(final Consumer<TeamFolderMetadata> consumer) {
+                consumer.accept(new TeamFolderMetadata("tf1", "team", TeamFolderStatus.ACTIVE, teamSharedDropbox, SyncSetting.DEFAULT,
+                        List.<ContentSyncSetting> of()));
+            }
+
+            @Override
+            public void getTeamFiles(final String adminId, final String teamFolderId, final String path, final boolean recursive,
+                    final Consumer<Metadata> consumer) {
+                if (path.isEmpty()) {
+                    consumer.accept(TwoTeamFoldersClient.file("a.txt", "/a.txt"));
+                    consumer.accept(FolderMetadata.newBuilder("m1", "id:m1").withPathDisplay("/m1").build());
+                } else {
+                    consumer.accept(TwoTeamFoldersClient.file("b.txt", path + "/b.txt"));
+                }
+            }
+        };
+        final List<String> paths = Collections.synchronizedList(new ArrayList<>());
+        final DropboxDataStore dataStore = new DropboxDataStore() {
+            @Override
+            protected DropboxClient createClient(final DataStoreParams paramMap) {
+                return client;
+            }
+
+            @Override
+            protected void storeFile(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams paramMap,
+                    final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config,
+                    final DropboxClient dropboxClient, final String memberId, final String adminId, final String teamFolderId,
+                    final String path, final Metadata metadata, final List<String> roles) {
+                paths.add(path);
+            }
+        };
+        final DataStoreParams params = params();
+        params.put("use_team_folder_members", "false");
+
+        dataStore.storeData(null, null, params, new HashMap<>(), new HashMap<>());
+
+        return paths.stream().sorted().toList();
+    }
+
+    @Test
     public void test_memberPaperFileIsExportedByThatMember() {
         assertEquals("[https://content.dropboxapi.com/2/files/export as m1, path=/dir/a.paper, content=# a]",
                 exportPaperFile("m1").toString());
