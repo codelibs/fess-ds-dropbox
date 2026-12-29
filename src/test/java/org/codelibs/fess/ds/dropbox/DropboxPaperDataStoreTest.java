@@ -57,34 +57,40 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
         super.tearDown(testInfo);
     }
 
+    @Test
     public void test_getName() throws Exception {
         assertEquals("DropboxPaperDataStore", dataStore.getName());
     }
 
+    @Test
     public void test_getUrlFromId() throws Exception {
         String docId = "abc123xyz";
         String url = dataStore.getUrlFromId(docId);
         assertEquals("https://paper.dropbox.com/doc/abc123xyz", url);
     }
 
+    @Test
     public void test_getUrlFromId_withSpecialCharacters() throws Exception {
         String docId = "doc-id-with-dashes";
         String url = dataStore.getUrlFromId(docId);
         assertEquals("https://paper.dropbox.com/doc/doc-id-with-dashes", url);
     }
 
+    @Test
     public void test_getUrlFromId_withNumbers() throws Exception {
         String docId = "12345";
         String url = dataStore.getUrlFromId(docId);
         assertEquals("https://paper.dropbox.com/doc/12345", url);
     }
 
+    @Test
     public void test_getUrlFromPath() throws Exception {
         String path = "/Documents/paper.paper";
         String url = dataStore.getUrlFromPath(path);
         assertEquals("https://www.dropbox.com/home/Documents/paper.paper", url);
     }
 
+    @Test
     public void test_getUrlFromPath_withSpaces() throws Exception {
         String path = "/My Documents/Test Paper.paper";
         String url = dataStore.getUrlFromPath(path);
@@ -93,18 +99,21 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
         assertTrue(url.contains("Test%20Paper.paper"));
     }
 
+    @Test
     public void test_getUrlFromPath_root() throws Exception {
         String path = "/test.paper";
         String url = dataStore.getUrlFromPath(path);
         assertEquals("https://www.dropbox.com/home/test.paper", url);
     }
 
+    @Test
     public void test_getUrlFromPath_nested() throws Exception {
         String path = "/folder1/folder2/folder3/document.paper";
         String url = dataStore.getUrlFromPath(path);
         assertEquals("https://www.dropbox.com/home/folder1/folder2/folder3/document.paper", url);
     }
 
+    @Test
     public void test_getUrlFromPath_withSpecialCharacters() throws Exception {
         String path = "/test & document.paper";
         String url = dataStore.getUrlFromPath(path);
@@ -112,6 +121,7 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
         assertTrue(url.contains("%20&%20"));
     }
 
+    @Test
     public void test_getUrlFromPath_withJapanese() throws Exception {
         String path = "/ドキュメント/テスト.paper";
         String url = dataStore.getUrlFromPath(path);
@@ -119,12 +129,14 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
         assertTrue(url.startsWith("https://www.dropbox.com/home/"));
     }
 
+    @Test
     public void test_getUrlFromId_longId() throws Exception {
         String docId = "veryLongDocumentIdWith1234567890AndManyCharacters";
         String url = dataStore.getUrlFromId(docId);
         assertEquals("https://paper.dropbox.com/doc/veryLongDocumentIdWith1234567890AndManyCharacters", url);
     }
 
+    @Test
     public void test_getUrlFromPath_multipleSpaces() throws Exception {
         String path = "/folder  with  spaces/file.paper";
         String url = dataStore.getUrlFromPath(path);
@@ -132,14 +144,17 @@ public class DropboxPaperDataStoreTest extends UnitDsTestCase {
         assertTrue(url.startsWith("https://www.dropbox.com/home/"));
     }
 
+    @Test
     public void test_params_basicPlan() throws Exception {
         assertEquals("basic_plan", DropboxPaperDataStore.BASIC_PLAN);
     }
 
+    @Test
     public void test_extractorName() throws Exception {
         assertEquals("tikaExtractor", dataStore.extractorName);
     }
 
+    @Test
     public void test_extractorName_canBeModified() throws Exception {
         dataStore.extractorName = "customExtractor";
         assertEquals("customExtractor", dataStore.extractorName);
