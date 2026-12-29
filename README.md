@@ -6,6 +6,9 @@ Dropbox Data Store for Fess
 
 Dropbox Data Store is an extension for Fess Data Store Crawling.
 
+It is experimental: since the move to version 8 of the Dropbox Java SDK it has not been verified with a
+Dropbox account.
+
 ## Installation
 
 Install it from the Fess admin UI, under System > Plugin, or place the jar
