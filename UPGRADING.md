@@ -1,5 +1,13 @@
 # Upgrading
 
+## Upgrading to 15.10.3
+
+### Archived team folders are not crawled
+
+Archived team folders, and those being archived, were crawled like active ones. They are now skipped. Their
+documents from earlier crawls stay until they expire (about three days with the default settings). Delete them
+if they must not be found until then.
+
 ## Upgrading to 15.10.1
 
 ### Team folder files are found only by the members of the folder
