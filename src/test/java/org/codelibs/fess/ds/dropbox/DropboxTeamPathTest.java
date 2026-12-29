@@ -258,7 +258,7 @@ public class DropboxTeamPathTest extends UnitDsTestCase {
         @Override
         public List<TeamMemberInfo> getMembers() {
             return List.of(new TeamMemberInfo(new TeamMemberProfile("m1", "m1@example.com", true, TeamMemberStatus.ACTIVE,
-                    new Name("m1", "m1", "m1", "m1", "m1"), TeamMembershipType.FULL, List.of(), "1"), AdminTier.TEAM_ADMIN));
+                    new Name("m1", "m1", "m1", "m1", "m1"), TeamMembershipType.FULL, List.of(), "1", "1"), AdminTier.TEAM_ADMIN));
         }
 
         @Override
