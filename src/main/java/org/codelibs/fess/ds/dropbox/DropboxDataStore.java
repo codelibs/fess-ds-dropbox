@@ -404,8 +404,10 @@ public class DropboxDataStore extends AbstractDataStore {
                         if (metadata instanceof FileMetadata) {
                             executorService.execute(() -> storeFile(dataConfig, callback, paramMap, scriptMap, defaultDataMap, config,
                                     client, null, adminId, teamFolderId, folderPath + metadata.getPathDisplay(), metadata, roles));
-                        } else if ((metadata instanceof FolderMetadata) && members.stream()
-                                .noneMatch(member -> member.getProfile().getName().getDisplayName().equals(metadata.getName()))) {
+                        } else if ((metadata instanceof FolderMetadata)
+                                // a shared team root also holds the member folders, which the member crawl lists
+                                && !(folder.getIsTeamSharedDropbox() && members.stream()
+                                        .anyMatch(member -> member.getProfile().getName().getDisplayName().equals(metadata.getName())))) {
                             try {
                                 client.getTeamFiles(adminId, teamFolderId, metadata.getPathDisplay(), true,
                                         meta -> executorService.execute(
