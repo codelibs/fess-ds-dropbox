@@ -23,9 +23,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Level;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,17 +36,31 @@ import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import org.codelibs.fess.app.service.FailureUrlService;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.exception.DataStoreException;
+import org.codelibs.fess.helper.CrawlerStatsHelper;
+import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
+import org.codelibs.fess.opensearch.config.exentity.DataConfig;
+import org.codelibs.fess.opensearch.config.exentity.FailureUrl;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
+import com.dropbox.core.BadRequestException;
+import com.dropbox.core.BadResponseCodeException;
+import com.dropbox.core.DbxDownloader;
 import com.dropbox.core.DbxException;
 import com.dropbox.core.DbxRequestConfig;
+import com.dropbox.core.NetworkIOException;
+import com.dropbox.core.RetryException;
+import com.dropbox.core.ServerException;
 import com.dropbox.core.http.HttpRequestor;
 import com.dropbox.core.v2.DbxTeamClientV2;
+import com.dropbox.core.v2.files.ExportResult;
+import com.dropbox.core.v2.files.FileMetadata;
 import com.dropbox.core.v2.files.Metadata;
 import com.dropbox.core.v2.team.AdminTier;
 import com.dropbox.core.v2.team.MembersListResult;
@@ -164,6 +181,101 @@ public class DropboxCrawlFailureTest extends UnitDsTestCase {
         store.storeData(null, null, params("false"), new HashMap<>(), new HashMap<>());
 
         assertEquals("[m2]", client.listedMembers.toString());
+    }
+
+    /** The file stays on Dropbox, so its document must not be deleted, also with the default ignore_error=true. */
+    @Test
+    public void test_downloadWhichMaySucceedLater_isRecordedAndTheCrawlFails() {
+        for (final DbxException failure : List.of(new ServerException("r", "internal error"), new RetryException("r", "unavailable"),
+                new BadResponseCodeException("r", "bad gateway", 502), new NetworkIOException(new IOException("reset")))) {
+            final List<String> failureUrls = registerFileCrawl();
+
+            final DataStoreException e =
+                    org.junit.jupiter.api.Assertions.assertThrows(DataStoreException.class, () -> crawlOneFile(failure));
+
+            assertTrue(e.getMessage(), e.getMessage().contains("incomplete"));
+            assertEquals("[https://www.dropbox.com/home/a.txt]", failureUrls.toString());
+        }
+    }
+
+    /** A file which may not be downloaded is left out, as one which was deleted. */
+    @Test
+    public void test_refusedDownload_isIgnored() {
+        final List<String> failureUrls = registerFileCrawl();
+
+        crawlOneFile(new BadRequestException("r", "not allowed"));
+
+        assertEquals("[]", failureUrls.toString());
+    }
+
+    @Test
+    public void test_paperExportWhichMaySucceedLater_isRecordedAndTheCrawlFails() {
+        final List<String> failureUrls = registerFileCrawl();
+        final StubClient client = new StubClient() {
+            @Override
+            public void listFiles(final String path, final boolean crawlPapers, final Consumer<Metadata> consumer) {
+                consumer.accept(file());
+            }
+
+            @Override
+            public DbxDownloader<ExportResult> getBasicExporter(final String path) throws DbxException {
+                throw new ServerException("r", "internal error");
+            }
+        };
+        final DropboxPaperDataStore store = new DropboxPaperDataStore() {
+            @Override
+            protected DropboxClient createClient(final DataStoreParams paramMap) {
+                return client;
+            }
+        };
+
+        final DataStoreException e = org.junit.jupiter.api.Assertions.assertThrows(DataStoreException.class,
+                () -> store.storeData(new DataConfig(), null, params("true"), new HashMap<>(), new HashMap<>()));
+
+        assertTrue(e.getMessage(), e.getMessage().contains("incomplete"));
+        assertEquals("[https://www.dropbox.com/home/a.txt]", failureUrls.toString());
+    }
+
+    /** Registers what storing a file needs and returns the URLs recorded as failures. */
+    private List<String> registerFileCrawl() {
+        final CrawlerStatsHelper crawlerStatsHelper = new CrawlerStatsHelper();
+        crawlerStatsHelper.init();
+        ComponentUtil.register(crawlerStatsHelper, "crawlerStatsHelper");
+        ComponentUtil.register(new PermissionHelper(), "permissionHelper");
+        final List<String> failureUrls = new ArrayList<>();
+        ComponentUtil.register(new FailureUrlService() {
+            @Override
+            public FailureUrl store(final CrawlingConfig crawlingConfig, final String errorName, final String url, final Throwable e) {
+                failureUrls.add(url);
+                return null;
+            }
+        }, FailureUrlService.class.getCanonicalName());
+        return failureUrls;
+    }
+
+    /** Crawls a Basic plan account whose only file cannot be downloaded. */
+    private void crawlOneFile(final DbxException failure) {
+        final StubClient client = new StubClient() {
+            @Override
+            public void listFiles(final String path, final boolean crawlPapers, final Consumer<Metadata> consumer) {
+                consumer.accept(file());
+            }
+
+            @Override
+            public InputStream getFileInputStream(final FileMetadata file) throws DbxException {
+                throw failure;
+            }
+        };
+        new DropboxDataStore() {
+            @Override
+            protected DropboxClient createClient(final DataStoreParams paramMap) {
+                return client;
+            }
+        }.storeData(new DataConfig(), null, params("true"), new HashMap<>(), new HashMap<>());
+    }
+
+    private static FileMetadata file() {
+        return FileMetadata.newBuilder("a.txt", "id:1", new Date(0L), new Date(0L), "0123456789abcdef", 1L).withPathLower("/a.txt").build();
     }
 
     @Test

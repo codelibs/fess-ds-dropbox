@@ -42,6 +42,16 @@ basic_plan=false
 | *proxy_host*   | The host name of an HTTP proxy to connect to Dropbox through. When it is not set, Dropbox is accessed directly (the JVM proxy properties are not used). Optional. |
 | *proxy_port*   | The port of the HTTP proxy. Required when *proxy_host* is set. |
 
+### Files which cannot be read
+
+When Dropbox answers a download or an export with HTTP 401, 429 or 5xx, or the network fails, the request
+may succeed later. The file is then recorded in the failure URL list, also with `ignore_error=true`, the
+crawl processes everything else and ends in failure, and Fess does not delete the documents of earlier
+crawls.
+
+Keeping the documents of a failed crawl needs Fess 15.11 or later. A document with an expiry date still
+expires while the failure lasts if it is not read again.
+
 ### Refresh token
 
 > **Experimental.** The refresh token authentication is new, and its parameters and behaviour may change. Try it,
