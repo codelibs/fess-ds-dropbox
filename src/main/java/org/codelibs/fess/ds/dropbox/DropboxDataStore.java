@@ -30,9 +30,11 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.http.client.utils.URIBuilder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -58,7 +60,12 @@ import org.codelibs.fess.opensearch.config.exentity.DataConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.di.core.exception.ComponentNotFoundException;
 
+import com.dropbox.core.BadResponseCodeException;
 import com.dropbox.core.DbxException;
+import com.dropbox.core.InvalidAccessTokenException;
+import com.dropbox.core.NetworkIOException;
+import com.dropbox.core.RetryException;
+import com.dropbox.core.ServerException;
 import com.dropbox.core.v2.files.FileMetadata;
 import com.dropbox.core.v2.files.FolderMetadata;
 import com.dropbox.core.v2.files.Metadata;
@@ -218,6 +225,7 @@ public class DropboxDataStore extends AbstractDataStore {
             executorService.shutdown();
             awaitCompletion(executorService);
             checkFailures(failures);
+            checkIncomplete(config);
         } catch (final DbxException e) {
             throw new DataStoreException("Dropbox exception occurs.", e);
         } catch (final InterruptedException e) {
@@ -279,6 +287,34 @@ public class DropboxDataStore extends AbstractDataStore {
         if (!failures.isEmpty()) {
             throw new DataStoreException("Some listings failed: " + String.join(", ", failures));
         }
+    }
+
+    /**
+     * Fails the crawl if a file could not be read for now, so that Fess keeps the documents of earlier crawls.
+     *
+     * @param config The configuration object of this crawl.
+     * @throws DataStoreException If a file could not be read.
+     */
+    static void checkIncomplete(final Config config) {
+        if (config.incomplete.get()) {
+            throw new DataStoreException("Some files could not be read from Dropbox, so the crawl is incomplete. "
+                    + "See the failure URLs of this data config.");
+        }
+    }
+
+    /**
+     * Whether a failed request may succeed later: Dropbox answered 401, 429 or 5xx, or the network
+     * failed. Any other answer, such as a file which is gone or may not be downloaded, is not such a failure.
+     *
+     * @param e Why the request failed.
+     * @return true if the request may succeed later.
+     */
+    static boolean isTransientFailure(final Throwable e) {
+        return ExceptionUtils.getThrowableList(e)
+                .stream()
+                .anyMatch(cause -> cause instanceof ServerException || cause instanceof RetryException
+                        || cause instanceof NetworkIOException || cause instanceof InvalidAccessTokenException
+                        || cause instanceof final BadResponseCodeException response && response.getStatusCode() >= 500);
     }
 
     /**
@@ -489,9 +525,12 @@ public class DropboxDataStore extends AbstractDataStore {
         // so it goes on a per-document copy instead of on paramMap itself.
         final DataStoreParams localParams = paramMap.newInstance();
         localParams.put(Constants.CRAWLER_STATS_KEY, statsKey);
+        // FailureUrlService does not accept an empty URL
+        String failureUrl = path;
         try {
             crawlerStatsHelper.begin(statsKey);
             final String url = getUrl(path);
+            failureUrl = url;
 
             final UrlFilter urlFilter = config.urlFilter;
             if (urlFilter != null && !urlFilter.match(url)) {
@@ -545,7 +584,8 @@ public class DropboxDataStore extends AbstractDataStore {
                         fileMap.put(FILE_MIMETYPE, mimeType);
                         fileMap.put(FILE_FILETYPE, fileType);
                     } catch (final DbxException e) {
-                        if (config.ignoreError) {
+                        // ignoring a failure which may not happen again would delete the earlier document
+                        if (config.ignoreError && !isTransientFailure(e)) {
                             logger.warn("Failed to download {} by {}", file.getName(), e.getMessage());
                             return;
                         }
@@ -629,13 +669,19 @@ public class DropboxDataStore extends AbstractDataStore {
                 errorName = target.getClass().getCanonicalName();
             }
 
+            if (isTransientFailure(e)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, errorName, "", target);
+            failureUrlService.store(dataConfig, errorName, failureUrl, target);
             crawlerStatsHelper.record(statsKey, StatsAction.ACCESS_EXCEPTION);
         } catch (final Throwable t) {
             logger.warn("Crawling Access Exception at : {}", path, t);
+            if (isTransientFailure(t)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
+            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), failureUrl, t);
             crawlerStatsHelper.record(statsKey, StatsAction.EXCEPTION);
         } finally {
             crawlerStatsHelper.done(statsKey);
@@ -734,6 +780,8 @@ public class DropboxDataStore extends AbstractDataStore {
         final boolean ignoreFolder, ignoreError;
         final String[] supportedMimeTypes;
         final UrlFilter urlFilter;
+        /** Set when a file could not be read for now, so that the crawl fails. */
+        final AtomicBoolean incomplete = new AtomicBoolean();
 
         /**
          * Constructs a new Config object from the given DataStore parameters.

@@ -18,6 +18,7 @@ package org.codelibs.fess.ds.dropbox;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.util.ArrayList;
@@ -423,16 +424,21 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public InputStream getFileInputStream(final FileMetadata file) throws DbxException {
-        try (final DeferredFileOutputStream dfos =
-                new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out", SystemUtils.getJavaIoTmpDir())) {
-            basicClient.files().downloadBuilder(file.getPathLower()).download(dfos);
-            dfos.flush();
-            if (dfos.isInMemory()) {
-                return new ByteArrayInputStream(dfos.getData());
-            }
-            return new TemporaryFileInputStream(dfos.getFile());
-        } catch (final IOException e) {
-            throw new CrawlingAccessException("Failed to create an input stream from " + file.getId(), e);
+        return receive(out -> basicClient.files().downloadBuilder(file.getPathLower()).download(out),
+                "Failed to create an input stream from " + file.getId());
+    }
+
+    /**
+     * Receives the whole body of an export before it is used, so that a lost connection fails the request and not
+     * the extraction of the text, whose failure is taken for a broken file.
+     *
+     * @param downloader The download, which is closed.
+     * @return An input stream for the body.
+     * @throws DbxException If the body cannot be received.
+     */
+    public InputStream readBody(final DbxDownloader<?> downloader) throws DbxException {
+        try (downloader) {
+            return receive(downloader::download, "Failed to read an export");
         }
     }
 
@@ -445,17 +451,8 @@ public class DropboxClient {
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public InputStream getMemberFileInputStream(final String memberId, final FileMetadata file) throws DbxException {
-        try (final DeferredFileOutputStream dfos =
-                new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out", SystemUtils.getJavaIoTmpDir())) {
-            teamClient.asMember(memberId).files().download(file.getPathDisplay()).download(dfos);
-            dfos.flush();
-            if (dfos.isInMemory()) {
-                return new ByteArrayInputStream(dfos.getData());
-            }
-            return new TemporaryFileInputStream(dfos.getFile());
-        } catch (final IOException e) {
-            throw new CrawlingAccessException("Failed to create an input stream from " + file.getId(), e);
-        }
+        return receive(out -> teamClient.asMember(memberId).files().download(file.getPathDisplay()).download(out),
+                "Failed to create an input stream from " + file.getId());
     }
 
     /**
@@ -469,20 +466,41 @@ public class DropboxClient {
      */
     public InputStream getTeamFileInputStream(final String adminId, final String teamFolderId, final FileMetadata file)
             throws DbxException {
-        try (final DeferredFileOutputStream dfos =
-                new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out", SystemUtils.getJavaIoTmpDir())) {
-            teamClient.asAdmin(adminId)
-                    .withPathRoot(PathRoot.namespaceId(teamFolderId))
-                    .files()
-                    .download(file.getPathDisplay())
-                    .download(dfos);
-            dfos.flush();
-            if (dfos.isInMemory()) {
-                return new ByteArrayInputStream(dfos.getData());
+        return receive(out -> teamClient.asAdmin(adminId)
+                .withPathRoot(PathRoot.namespaceId(teamFolderId))
+                .files()
+                .download(file.getPathDisplay())
+                .download(out), "Failed to create an input stream from " + file.getId());
+    }
+
+    /** Writes the content of a download. */
+    @FunctionalInterface
+    private interface Download {
+        void writeTo(OutputStream out) throws DbxException, IOException;
+    }
+
+    /**
+     * Receives a download, in memory or, when it is large, in a temporary file. The file is deleted when the returned
+     * stream is closed, or here when the download fails.
+     */
+    private InputStream receive(final Download download, final String failureMessage) throws DbxException {
+        final DeferredFileOutputStream dfos =
+                new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out", SystemUtils.getJavaIoTmpDir());
+        boolean received = false;
+        try {
+            try (dfos) {
+                download.writeTo(dfos);
             }
-            return new TemporaryFileInputStream(dfos.getFile());
+            final InputStream in =
+                    dfos.isInMemory() ? new ByteArrayInputStream(dfos.getData()) : new TemporaryFileInputStream(dfos.getFile());
+            received = true;
+            return in;
         } catch (final IOException e) {
-            throw new CrawlingAccessException("Failed to create an input stream from " + file.getId(), e);
+            throw new CrawlingAccessException(failureMessage, e);
+        } finally {
+            if (!received && !dfos.isInMemory() && !dfos.getFile().delete()) {
+                logger.warn("Failed to delete {}.", dfos.getFile());
+            }
         }
     }
 

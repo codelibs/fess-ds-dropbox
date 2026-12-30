@@ -141,6 +141,7 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             executorService.shutdown();
             DropboxDataStore.awaitCompletion(executorService);
             DropboxDataStore.checkFailures(failures);
+            DropboxDataStore.checkIncomplete(config);
         } catch (final InterruptedException e) {
             throw new DataStoreException("Interrupted.", e);
         } finally {
@@ -254,11 +255,14 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             final Map<String, String> scriptMap, final Map<String, Object> defaultDataMap, final Config config, final DropboxClient client,
             final String memberId, final String docId, final List<String> roles) {
         final Map<String, Object> dataMap = new HashMap<>(defaultDataMap);
+        // FailureUrlService does not accept an empty URL
+        String failureUrl = docId;
         try {
             final Map<String, Object> resultMap = DropboxDataStore.createResultMap(paramMap);
             final Map<String, Object> paperMap = new HashMap<>();
 
             final String url = getUrlFromId(docId);
+            failureUrl = url;
 
             final UrlFilter urlFilter = config.urlFilter;
             if (urlFilter != null && !urlFilter.match(url)) {
@@ -277,7 +281,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             paperMap.put(PAPER_TITLE, result.getTitle());
             final String mimeType = result.getMimeType();
             final String fileType = ComponentUtil.getFileTypeHelper().get(mimeType);
-            paperMap.put(PAPER_CONTENTS, getPaperContents(downloader.getInputStream(), mimeType, url, config.ignoreError));
+            try (final InputStream in = client.readBody(downloader)) {
+                paperMap.put(PAPER_CONTENTS, getPaperContents(in, mimeType, url, config.ignoreError));
+            }
             paperMap.put(PAPER_OWNER, result.getOwner());
             paperMap.put(PAPER_MIMETYPE, mimeType);
             paperMap.put(PAPER_FILETYPE, fileType);
@@ -328,12 +334,18 @@ public class DropboxPaperDataStore extends AbstractDataStore {
                 errorName = target.getClass().getCanonicalName();
             }
 
+            if (DropboxDataStore.isTransientFailure(e)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, errorName, "", target);
+            failureUrlService.store(dataConfig, errorName, failureUrl, target);
         } catch (final Throwable t) {
             logger.warn("Crawling Access Exception at : {}", docId, t);
+            if (DropboxDataStore.isTransientFailure(t)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
+            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), failureUrl, t);
         }
     }
 
@@ -359,8 +371,10 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             final String memberId, final String adminId, final String teamFolderId, final String path, final Metadata metadata,
             final List<String> roles) {
         final Map<String, Object> dataMap = new HashMap<>(defaultDataMap);
+        String failureUrl = path;
         try {
             final String url = getUrlFromPath(path);
+            failureUrl = url;
 
             final UrlFilter urlFilter = config.urlFilter;
             if (urlFilter != null && !urlFilter.match(url)) {
@@ -385,7 +399,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             // Retain the original file name as title
             paperMap.put(PAPER_TITLE, metadata.getName());
             final String mimeType = "text/markdown";
-            paperMap.put(PAPER_CONTENTS, getPaperContents(downloader.getInputStream(), mimeType, url, config.ignoreError));
+            try (final InputStream in = client.readBody(downloader)) {
+                paperMap.put(PAPER_CONTENTS, getPaperContents(in, mimeType, url, config.ignoreError));
+            }
 
             final List<String> permissions = new ArrayList<>(roles);
             final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
@@ -430,12 +446,18 @@ public class DropboxPaperDataStore extends AbstractDataStore {
                 errorName = target.getClass().getCanonicalName();
             }
 
+            if (DropboxDataStore.isTransientFailure(e)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, errorName, "", target);
+            failureUrlService.store(dataConfig, errorName, failureUrl, target);
         } catch (final Throwable t) {
             logger.warn("Crawling Access Exception at : {}", path, t);
+            if (DropboxDataStore.isTransientFailure(t)) {
+                config.incomplete.set(true);
+            }
             final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), "", t);
+            failureUrlService.store(dataConfig, t.getClass().getCanonicalName(), failureUrl, t);
         }
     }
 
