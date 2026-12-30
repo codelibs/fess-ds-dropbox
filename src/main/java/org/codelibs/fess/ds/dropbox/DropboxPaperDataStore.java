@@ -281,7 +281,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             paperMap.put(PAPER_TITLE, result.getTitle());
             final String mimeType = result.getMimeType();
             final String fileType = ComponentUtil.getFileTypeHelper().get(mimeType);
-            paperMap.put(PAPER_CONTENTS, getPaperContents(downloader.getInputStream(), mimeType, url, config.ignoreError));
+            try (final InputStream in = client.readBody(downloader)) {
+                paperMap.put(PAPER_CONTENTS, getPaperContents(in, mimeType, url, config.ignoreError));
+            }
             paperMap.put(PAPER_OWNER, result.getOwner());
             paperMap.put(PAPER_MIMETYPE, mimeType);
             paperMap.put(PAPER_FILETYPE, fileType);
@@ -397,7 +399,9 @@ public class DropboxPaperDataStore extends AbstractDataStore {
             // Retain the original file name as title
             paperMap.put(PAPER_TITLE, metadata.getName());
             final String mimeType = "text/markdown";
-            paperMap.put(PAPER_CONTENTS, getPaperContents(downloader.getInputStream(), mimeType, url, config.ignoreError));
+            try (final InputStream in = client.readBody(downloader)) {
+                paperMap.put(PAPER_CONTENTS, getPaperContents(in, mimeType, url, config.ignoreError));
+            }
 
             final List<String> permissions = new ArrayList<>(roles);
             final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();

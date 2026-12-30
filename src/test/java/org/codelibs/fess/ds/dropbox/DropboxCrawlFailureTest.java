@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.ds.dropbox;
 
+import org.codelibs.fess.helper.FileTypeHelper;
+import com.dropbox.core.v2.files.ExportMetadata;
 import org.apache.logging.log4j.core.config.Property;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.LogEvent;
@@ -220,6 +222,42 @@ public class DropboxCrawlFailureTest extends UnitDsTestCase {
             @Override
             public DbxDownloader<ExportResult> getBasicExporter(final String path) throws DbxException {
                 throw new ServerException("r", "internal error");
+            }
+        };
+        final DropboxPaperDataStore store = new DropboxPaperDataStore() {
+            @Override
+            protected DropboxClient createClient(final DataStoreParams paramMap) {
+                return client;
+            }
+        };
+
+        final DataStoreException e = org.junit.jupiter.api.Assertions.assertThrows(DataStoreException.class,
+                () -> store.storeData(new DataConfig(), null, params("true"), new HashMap<>(), new HashMap<>()));
+
+        assertTrue(e.getMessage(), e.getMessage().contains("incomplete"));
+        assertEquals("[https://www.dropbox.com/home/a.txt]", failureUrls.toString());
+    }
+
+    /** The text of a Paper document arrives after the answer, so the connection can be lost while it is read. */
+    @Test
+    public void test_paperExportWhoseConnectionIsLost_isRecordedAndTheCrawlFails() {
+        final List<String> failureUrls = registerFileCrawl();
+        ComponentUtil.register(new FileTypeHelper(), "fileTypeHelper");
+        final InputStream lost = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("Connection reset");
+            }
+        };
+        final StubClient client = new StubClient() {
+            @Override
+            public void listFiles(final String path, final boolean crawlPapers, final Consumer<Metadata> consumer) {
+                consumer.accept(file());
+            }
+
+            @Override
+            public DbxDownloader<ExportResult> getBasicExporter(final String path) {
+                return new DbxDownloader<>(new ExportResult(new ExportMetadata("a.md", 1L), file()), lost);
             }
         };
         final DropboxPaperDataStore store = new DropboxPaperDataStore() {

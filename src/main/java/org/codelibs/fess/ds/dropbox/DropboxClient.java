@@ -437,6 +437,29 @@ public class DropboxClient {
     }
 
     /**
+     * Receives the whole body of an export before it is used, so that a lost connection fails the request and not
+     * the extraction of the text, whose failure is taken for a broken file.
+     *
+     * @param downloader The download, which is closed.
+     * @return An input stream for the body.
+     * @throws DbxException If the body cannot be received.
+     */
+    public InputStream readBody(final DbxDownloader<?> downloader) throws DbxException {
+        try (downloader;
+                final DeferredFileOutputStream dfos = new DeferredFileOutputStream(maxCachedContentSize, "crawler-DropboxClient-", ".out",
+                        SystemUtils.getJavaIoTmpDir())) {
+            downloader.download(dfos);
+            dfos.flush();
+            if (dfos.isInMemory()) {
+                return new ByteArrayInputStream(dfos.getData());
+            }
+            return new TemporaryFileInputStream(dfos.getFile());
+        } catch (final IOException e) {
+            throw new CrawlingAccessException("Failed to read an export", e);
+        }
+    }
+
+    /**
      * Gets an input stream for a file of a specific team member.
      *
      * @param memberId The ID of the team member.
