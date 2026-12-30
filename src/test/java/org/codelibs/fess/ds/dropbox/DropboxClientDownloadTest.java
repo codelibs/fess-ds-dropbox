@@ -16,7 +16,15 @@
 package org.codelibs.fess.ds.dropbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.dropbox.core.DbxDownloader;
+import com.dropbox.core.NetworkIOException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.io.TempDir;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -57,6 +65,37 @@ public class DropboxClientDownloadTest {
             assertEquals(CONTENT, new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
         assertEquals(List.of("https://content.dropboxapi.com/2/files/download"), requestUrls);
+    }
+
+    /** A large content goes to a temporary file, which must not stay when the connection is then lost. */
+    @Test
+    void lostConnectionLeavesNoTemporaryFile(@TempDir final Path tmpDir) throws Exception {
+        final DataStoreParams params = new DataStoreParams();
+        params.put(DropboxClient.ACCESS_TOKEN, "test_token");
+        final DropboxClient client = new DropboxClient(params);
+        client.maxCachedContentSize = 10;
+        final InputStream lost = new InputStream() {
+            private int count;
+
+            @Override
+            public int read() throws IOException {
+                if (count++ < 100) {
+                    return 'a';
+                }
+                throw new IOException("Connection reset");
+            }
+        };
+
+        final String original = System.setProperty("java.io.tmpdir", tmpDir.toString());
+        try {
+            assertThrows(NetworkIOException.class, () -> client.readBody(new DbxDownloader<>("result", lost)));
+        } finally {
+            System.setProperty("java.io.tmpdir", original);
+        }
+
+        try (final Stream<Path> files = Files.list(tmpDir)) {
+            assertEquals(List.of(), files.toList());
+        }
     }
 
     /** Answers every request with a successful download of the given file and records its URL. */
