@@ -55,6 +55,7 @@ import com.dropbox.core.v2.files.Metadata;
 import com.dropbox.core.v2.paper.ExportFormat;
 import com.dropbox.core.v2.paper.ListPaperDocsResponse;
 import com.dropbox.core.v2.paper.PaperDocExportResult;
+import com.dropbox.core.v2.sharing.AccessLevel;
 import com.dropbox.core.v2.sharing.DbxUserSharingRequests;
 import com.dropbox.core.v2.sharing.SharedFolderMembers;
 import com.dropbox.core.v2.sharing.UserMembershipInfo;
@@ -93,6 +94,10 @@ public class DropboxClient {
 
     /** Key for the maximum cached content size parameter. */
     protected static final String MAX_CACHED_CONTENT_SIZE = "max_cached_content_size";
+
+    /** The access levels with which a member of a shared folder can view its files. */
+    private static final Set<AccessLevel> VIEW_ACCESS_LEVELS =
+            Set.of(AccessLevel.OWNER, AccessLevel.EDITOR, AccessLevel.VIEWER, AccessLevel.VIEWER_NO_COMMENT);
 
     /** Dropbox request configuration. */
     protected DbxRequestConfig config;
@@ -310,12 +315,13 @@ public class DropboxClient {
     }
 
     /**
-     * Retrieves who is a member of a team folder, either directly or through a group.
+     * Retrieves who can view the files of a team folder, either directly or through a group. A user or a group counts
+     * only as an owner, editor or viewer of the folder, not with traverse or no access.
      *
      * @param adminId The ID of the administrator.
      * @param teamFolderId The ID of the team folder.
-     * @return The team member IDs and e-mail addresses of the direct members, and the team member IDs of the members of
-     *         the member groups.
+     * @return The team member IDs and e-mail addresses of those direct members, and the team member IDs of the members of
+     *         those member groups.
      * @throws DbxException If an error occurs while accessing the Dropbox API.
      */
     public Set<String> getTeamFolderMembers(final String adminId, final String teamFolderId) throws DbxException {
@@ -325,12 +331,18 @@ public class DropboxClient {
         SharedFolderMembers folderMembers = sharing.listFolderMembers(teamFolderId);
         while (true) {
             for (final UserMembershipInfo user : folderMembers.getUsers()) {
+                if (!VIEW_ACCESS_LEVELS.contains(user.getAccessType())) {
+                    continue;
+                }
                 if (user.getUser().getTeamMemberId() != null) {
                     members.add(user.getUser().getTeamMemberId());
                 }
                 members.add(user.getUser().getEmail());
             }
-            folderMembers.getGroups().forEach(group -> groupIds.add(group.getGroup().getGroupId()));
+            folderMembers.getGroups()
+                    .stream()
+                    .filter(group -> VIEW_ACCESS_LEVELS.contains(group.getAccessType()))
+                    .forEach(group -> groupIds.add(group.getGroup().getGroupId()));
             if (folderMembers.getCursor() == null) {
                 break;
             }

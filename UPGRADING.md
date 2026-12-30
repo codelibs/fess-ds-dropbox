@@ -29,6 +29,13 @@ now get the roles of the members of that folder, directly or through a group, be
   (see above). Delete them if they must not be found until then.
 - To keep giving the files to every team member, set `use_team_folder_members=false`.
 
+### Traverse access to a team folder no longer gives its files
+
+A user or a group with traverse access or no access to a team folder could find every file of that team folder.
+Only owners, editors and viewers get a role on them now. The new documents do not replace the old ones when their
+roles differ, so the documents of earlier crawls stay until they expire (about three days with the default
+settings). Delete them if they must not be found until then.
+
 ### Archived team folders are not crawled
 
 Archived team folders, and those being archived, were crawled like active ones. They are now skipped. Their
