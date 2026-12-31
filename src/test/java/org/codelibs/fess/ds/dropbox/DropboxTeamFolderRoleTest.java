@@ -24,8 +24,10 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 import org.codelibs.fess.entity.DataStoreParams;
@@ -191,11 +193,58 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
                 new GroupsMembersListResult(List.of(groupMember("m2")), "g-c1", true).toString());
         responses.put("https://api.dropboxapi.com/2/team/groups/members/list/continue",
                 new GroupsMembersListResult(List.of(groupMember("m3")), "g-c2", false).toString());
-        client.teamClient =
-                new DbxTeamClientV2(DbxRequestConfig.newBuilder("test").withHttpRequestor(requestor(responses)).build(), "test_token");
+        client.teamClient = teamClient((url, body) -> responses.get(url));
 
         assertEquals("[guest@other.example, m1, m1@example.com, m2, m3]",
                 client.getTeamFolderMembers("admin", "tf1").stream().sorted().toList().toString());
+    }
+
+    @Test
+    public void test_getTeamFolderMembers_onlyThoseWhoCanViewTheFiles() throws Exception {
+        final List<List<UserMembershipInfo>> users = List.of(new ArrayList<>(), new ArrayList<>());
+        final List<List<GroupMembershipInfo>> groups = List.of(new ArrayList<>(), new ArrayList<>());
+        for (final AccessLevel level : AccessLevel.values()) {
+            final String name = level.name().toLowerCase(Locale.ROOT);
+            // every other one is on the second page
+            users.get(level.ordinal() % 2).add(user("u-" + name, name + "@example.com", level));
+            groups.get(level.ordinal() % 2).add(group("g-" + name, level));
+        }
+        final List<String> requestedGroups = new ArrayList<>();
+        final DropboxClient client = new DropboxClient(params(null));
+        client.teamClient = teamClient((url, body) -> {
+            if (url.endsWith("/sharing/list_folder_members")) {
+                return new SharedFolderMembers(users.get(0), groups.get(0), List.of(), "c1").toString();
+            }
+            if (url.endsWith("/sharing/list_folder_members/continue")) {
+                return new SharedFolderMembers(users.get(1), groups.get(1), List.of()).toString();
+            }
+            // each group has one member, named after the access level of the group
+            final String name = body.replaceAll("(?s).*\"g-([a-z_]+)\".*", "$1");
+            requestedGroups.add(name);
+            return new GroupsMembersListResult(List.of(groupMember("gm-" + name)), "g-c1", false).toString();
+        });
+
+        assertEquals(
+                "[editor@example.com, gm-editor, gm-owner, gm-viewer, gm-viewer_no_comment, owner@example.com, "
+                        + "u-editor, u-owner, u-viewer, u-viewer_no_comment, viewer@example.com, viewer_no_comment@example.com]",
+                client.getTeamFolderMembers("admin", "tf1").stream().sorted().toList().toString());
+        assertEquals("[editor, owner, viewer, viewer_no_comment]", requestedGroups.stream().sorted().toList().toString());
+    }
+
+    @Test
+    public void test_aMemberWhoOnlyPassesThroughGetsTheFilesOnlyThroughAGroup() {
+        final StubClient client = new StubClient();
+        client.readFolderMembers = true;
+        final Map<String, String> responses = new HashMap<>();
+        responses.put("https://api.dropboxapi.com/2/sharing/list_folder_members",
+                new SharedFolderMembers(List.of(user("m1", "m1@example.com", AccessLevel.TRAVERSE),
+                        user("m2", "m2@example.com", AccessLevel.TRAVERSE), user("m3", "m3@example.com", AccessLevel.NO_ACCESS)),
+                        List.of(group("g1", AccessLevel.VIEWER)), List.of()).toString());
+        responses.put("https://api.dropboxapi.com/2/team/groups/members/list",
+                new GroupsMembersListResult(List.of(groupMember("m1")), "g-c1", false).toString());
+        client.teamClient = teamClient((url, body) -> responses.get(url));
+
+        assertEquals("[1m1@example.com]", crawl(client, "true").toString());
     }
 
     private List<String> crawl(final StubClient client, final String useFolderMembers) {
@@ -239,11 +288,19 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
     }
 
     private static UserMembershipInfo user(final String teamMemberId, final String email) {
-        return new UserMembershipInfo(AccessLevel.EDITOR, new UserInfo("dbid:" + "0".repeat(35), email, email, true, teamMemberId));
+        return user(teamMemberId, email, AccessLevel.EDITOR);
+    }
+
+    private static UserMembershipInfo user(final String teamMemberId, final String email, final AccessLevel level) {
+        return new UserMembershipInfo(level, new UserInfo("dbid:" + "0".repeat(35), email, email, true, teamMemberId));
     }
 
     private static GroupMembershipInfo group(final String id) {
-        return new GroupMembershipInfo(AccessLevel.EDITOR,
+        return group(id, AccessLevel.EDITOR);
+    }
+
+    private static GroupMembershipInfo group(final String id, final AccessLevel level) {
+        return new GroupMembershipInfo(level,
                 new GroupInfo(id, id, GroupManagementType.COMPANY_MANAGED, GroupType.USER_MANAGED, true, false, false));
     }
 
@@ -252,8 +309,12 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
                 TeamMembershipType.FULL), com.dropbox.core.v2.team.GroupAccessType.MEMBER);
     }
 
-    /** Answers each POST with the JSON registered for its URL. */
-    private static HttpRequestor requestor(final Map<String, String> responses) {
+    private static DbxTeamClientV2 teamClient(final BiFunction<String, String, String> responses) {
+        return new DbxTeamClientV2(DbxRequestConfig.newBuilder("test").withHttpRequestor(requestor(responses)).build(), "test_token");
+    }
+
+    /** Answers each POST with the JSON given for its URL and request body. */
+    private static HttpRequestor requestor(final BiFunction<String, String, String> responses) {
         return new HttpRequestor() {
             @Override
             public Response doGet(final String url, final Iterable<Header> headers) {
@@ -263,7 +324,7 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
             @Override
             public Uploader startPost(final String url, final Iterable<Header> headers) {
                 return new Uploader() {
-                    private final OutputStream body = new ByteArrayOutputStream();
+                    private final ByteArrayOutputStream body = new ByteArrayOutputStream();
 
                     @Override
                     public OutputStream getBody() {
@@ -282,7 +343,8 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
 
                     @Override
                     public Response finish() {
-                        return new Response(200, new ByteArrayInputStream(responses.get(url).getBytes(StandardCharsets.UTF_8)), Map.of());
+                        final String response = responses.apply(url, body.toString(StandardCharsets.UTF_8));
+                        return new Response(200, new ByteArrayInputStream(response.getBytes(StandardCharsets.UTF_8)), Map.of());
                     }
                 };
             }
@@ -298,6 +360,8 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
     private static class StubClient extends DropboxClient {
         private Set<String> folderMembers = Set.of();
         private int folderMemberRequests;
+        /** Whether the folder members are read from the responses given to the team client. */
+        private boolean readFolderMembers;
 
         StubClient() {
             super(params(null));
@@ -328,6 +392,9 @@ public class DropboxTeamFolderRoleTest extends UnitDsTestCase {
         @Override
         public Set<String> getTeamFolderMembers(final String adminId, final String teamFolderId) throws DbxException {
             folderMemberRequests++;
+            if (readFolderMembers) {
+                return super.getTeamFolderMembers(adminId, teamFolderId);
+            }
             if (folderMembers == null) {
                 throw new DbxException("listing failed");
             }

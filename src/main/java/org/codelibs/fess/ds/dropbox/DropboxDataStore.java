@@ -474,7 +474,7 @@ public class DropboxDataStore extends AbstractDataStore {
     }
 
     /**
-     * Gets the roles of the team members who are members of a team folder.
+     * Gets the roles of the team members who can view the files of a team folder.
      *
      * @param client The Dropbox client.
      * @param adminId The ID of the administrator.
@@ -492,7 +492,7 @@ public class DropboxDataStore extends AbstractDataStore {
                 .map(this::getMemberRole)
                 .collect(Collectors.toList());
         if (roles.isEmpty()) {
-            logger.warn("No team member is a member of the team folder. teamFolderId={}", teamFolderId);
+            logger.warn("No team member can view the files of the team folder. teamFolderId={}", teamFolderId);
         }
         return roles;
     }

@@ -165,13 +165,16 @@ Only active team folders are crawled. A team folder which is archived, or being 
 
 The files of a team folder get the roles of the members of that folder, directly or through a group:
 
+- Only owners, editors and viewers (with or without comments) of the folder count. A user or a group with
+  traverse access, which leads only to a folder inside it, or with no access gets no role. A user who is also a
+  member of a group which can view the folder gets the role.
 - The token also needs the scopes to list the members of a shared folder (`sharing.read`) and of a
   group (`groups.read`). Without them the crawl fails (`groups.read` is used for the folders which have a
   group among their members). A token does not get a scope added to the app after it was issued, so get a
   new one.
 - If the members of a folder cannot be listed, the folder is not indexed and the crawl fails, so the
   documents of earlier crawls are kept.
-- If no team member is a member of the team folder itself, for example when members are added only to
+- If no team member can view the team folder itself, for example when members are added only to
   folders inside it, its files get no member role and are found only through `default_permissions`. The
   crawl logs a WARN.
 - The members are taken from the team folder itself. A folder inside it with its own members gets the
